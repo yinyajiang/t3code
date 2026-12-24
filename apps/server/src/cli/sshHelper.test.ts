@@ -11,6 +11,8 @@ const runtime = (fields: Record<string, unknown>) =>
 
 it("keeps a same-or-newer server and replaces an older or unidentified one", () => {
   assert.isTrue(keepsRunningServer(runtime({ serverVersion: "0.1.6" }), 42, "0.1.6"));
+  assert.isFalse(keepsRunningServer(runtime({ serverVersion: "0.1.6" }), 42, "0.1.6", true));
+  assert.isTrue(keepsRunningServer(runtime({ serverVersion: "0.1.7" }), 42, "0.1.6", true));
   assert.isTrue(
     keepsRunningServer(runtime({ serverVersion: "0.1.7-nightly.20261102.4080" }), 42, "0.1.6"),
   );

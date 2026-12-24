@@ -8,7 +8,12 @@ import type {
   DesktopSshEnvironmentTarget,
 } from "@t3tools/contracts";
 import { waitForHttpReady as waitForHttpReadyShared } from "@t3tools/shared/httpReadiness";
-import { cliReleaseDownloadBaseUrl } from "@t3tools/shared/cliRelease";
+import { devRunner, prepareDevBundle, type DevBundle, type DevBuild } from "./devBundle.ts";
+import {
+  RELEASE_REPOSITORY,
+  CLI_INSTALL_SCRIPT_URL,
+  cliReleaseDownloadBaseUrl,
+} from "@t3tools/shared/cliRelease";
 import {
   DATABASE_MIGRATION_PROGRESS_MESSAGE,
   DATABASE_MIGRATIONS_FINISHED_MESSAGE,
@@ -119,6 +124,8 @@ const REMOTE_LAUNCH_TIMEOUT_MS =
   REMOTE_LAUNCH_BASE_TIMEOUT_MS;
 
 export interface RemoteT3RunnerOptions {
+  readonly devBuild?: DevBuild;
+  readonly devBundle?: DevBundle;
   readonly nodeScriptPath?: string | null;
   readonly nodeEngineRange?: string | null;
   readonly archiveVersion?: string | null;
@@ -132,6 +139,7 @@ export interface SshEnvironmentManagerOptions {
 }
 
 interface SshTunnelEntry {
+  readonly runner?: RemoteT3RunnerOptions | undefined;
   readonly key: string;
   readonly target: DesktopSshEnvironmentTarget;
   readonly remotePort: number;
@@ -167,6 +175,7 @@ function isNodeScriptRunner(runner: RemoteT3RunnerOptions | undefined): boolean 
 }
 
 function sshRunnerLogFields(runner: RemoteT3RunnerOptions | undefined) {
+  if (runner?.devBuild || runner?.devBundle) return { runner: "dev-build" };
   if (runner?.nodeScriptPath?.trim()) {
     return { runner: "node-script", nodeScriptPath: runner.nodeScriptPath.trim() };
   }
@@ -684,22 +693,26 @@ if [ -z "$T3_ARCHIVE_VERSION" ]; then
   exit 1
 fi
 T3_SYSTEM_EXECUTABLE="$(command -v t3 2>/dev/null || true)"
-if [ -n "$T3_SYSTEM_EXECUTABLE" ] && T3_SYSTEM_VERSION="$("$T3_SYSTEM_EXECUTABLE" --version 2>/dev/null)" && [ "$T3_SYSTEM_VERSION" = "t3 v$T3_ARCHIVE_VERSION" ]; then
+t3_matches_release() {
+  T3_VERSION="$("$1" --version 2>/dev/null)" && [ "$T3_VERSION" = "t3 v$T3_ARCHIVE_VERSION" ] &&
+    T3_SOURCE="$("$1" --release-source 2>/dev/null)" && [ "$T3_SOURCE" = "${RELEASE_REPOSITORY}" ]
+}
+if [ -n "$T3_SYSTEM_EXECUTABLE" ] && t3_matches_release "$T3_SYSTEM_EXECUTABLE"; then
   # A matching host-provided runtime supports platforms such as musl Linux,
   # where the portable release archive cannot run.
   exec "$T3_SYSTEM_EXECUTABLE" "$@"
 fi
 # Self-contained release archive: no Node, npm, or compiler on the remote.
-# Unpacked into the pinned-runtime layout so \`t3 service install\` reuses it.
+# Keep fork archives separate from upstream installations with the same version.
 T3_RELEASE_BASE_URL=@@T3_RELEASE_BASE_URL@@
 T3_RELEASE_BASE_URL_SHOWN=@@T3_RELEASE_BASE_URL_SHOWN@@
-T3_RUNTIME_DIR="$HOME/.t3/runtime/versions/$T3_ARCHIVE_VERSION"
+T3_RUNTIME_DIR="$HOME/.t3/runtime/${RELEASE_REPOSITORY}/versions/$T3_ARCHIVE_VERSION"
 t3_runtime_ready() {
-  [ -x "$T3_RUNTIME_DIR/t3" ] && [ "$(cat "$T3_RUNTIME_DIR/.install-complete" 2>/dev/null)" = "$T3_ARCHIVE_VERSION" ]
+  [ -x "$T3_RUNTIME_DIR/t3" ] && [ "$(cat "$T3_RUNTIME_DIR/.install-complete" 2>/dev/null)" = "$T3_ARCHIVE_VERSION" ] && t3_matches_release "$T3_RUNTIME_DIR/t3"
 }
 if t3_runtime_ready; then exec "$T3_RUNTIME_DIR/t3" "$@"; fi
-mkdir -p "$HOME/.t3/runtime/versions"
-T3_LOCK="$HOME/.t3/runtime/versions/.$T3_ARCHIVE_VERSION.install.lock"
+mkdir -p "$HOME/.t3/runtime/${RELEASE_REPOSITORY}/versions"
+T3_LOCK="$HOME/.t3/runtime/${RELEASE_REPOSITORY}/versions/.$T3_ARCHIVE_VERSION.install.lock"
 T3_STAGING=
 ${REMOTE_LOCK_SCRIPT}
 t3_cleanup_install() {
@@ -722,13 +735,13 @@ if ! t3_runtime_ready; then
     printf 'Remote host needs tar to unpack %s. Install tar on it and try again.\\n' "$T3_ARCHIVE" >&2
     exit 1
   fi
-  T3_STAGING="$(mktemp -d "$HOME/.t3/runtime/versions/.staging-XXXXXX")"
+  T3_STAGING="$(mktemp -d "$HOME/.t3/runtime/${RELEASE_REPOSITORY}/versions/.staging-XXXXXX")"
   t3_fetch() {
     if command -v curl >/dev/null 2>&1; then curl -fsSL --connect-timeout 30 --max-time "$3" "$1" -o "$2"
     elif command -v wget >/dev/null 2>&1; then wget -q --timeout=30 --tries=1 "$1" -O "$2"
     else printf 'Remote host needs curl or wget to download %s.\\n' "$T3_ARCHIVE" >&2; exit 1
     fi || {
-      printf 'Could not download t3 %s from %s. If this host cannot reach it, install t3 %s on it with https://t3.codes/install.sh (T3CODE_VERSION=%s; T3CODE_RELEASE_BASE_URL selects a mirror).\\n' "$T3_ARCHIVE_VERSION" "$T3_RELEASE_BASE_URL_SHOWN" "$T3_ARCHIVE_VERSION" "$T3_ARCHIVE_VERSION" >&2
+      printf 'Could not download t3 %s from %s. If this host cannot reach it, install t3 %s on it with ${CLI_INSTALL_SCRIPT_URL}.sh (T3CODE_VERSION=%s; T3CODE_RELEASE_BASE_URL selects a mirror).\\n' "$T3_ARCHIVE_VERSION" "$T3_RELEASE_BASE_URL_SHOWN" "$T3_ARCHIVE_VERSION" "$T3_ARCHIVE_VERSION" >&2
       exit 1
     }
   }
@@ -753,8 +766,8 @@ if ! t3_runtime_ready; then
   rm -f "$T3_STAGING/$T3_ARCHIVE" "$T3_STAGING/SHA256SUMS"
   # Prove the binary runs here (libc, arch) before marking it ready, or every
   # later launch would exec a broken install instead of retrying.
-  if ! "$T3_STAGING/t3" --version >/dev/null 2>&1; then
-    printf 'The t3 %s executable does not run on this host.\\n' "$T3_ARCHIVE_VERSION" >&2; exit 1
+  if ! t3_matches_release "$T3_STAGING/t3"; then
+    printf 'Expected t3 %s from ${RELEASE_REPOSITORY} to run on this host.\\n' "$T3_ARCHIVE_VERSION" >&2; exit 1
   fi
   printf '%s\\n' "$T3_ARCHIVE_VERSION" > "$T3_STAGING/.install-complete"
   rm -rf "$T3_RUNTIME_DIR"
@@ -860,7 +873,8 @@ RUNNER_CHANGED=0
 if [ ! -f "$RUNNER_FILE" ] || ! cmp -s "$RUNNER_NEXT" "$RUNNER_FILE"; then
   RUNNER_CHANGED=1
 fi
-mv "$RUNNER_NEXT" "$RUNNER_FILE"
+# Only publish a runner when it starts or takes ownership of the server.
+RUNNER_FILE="$RUNNER_NEXT"
 # Desktops with the same connection details share this record. A server
 # another desktop launched is only borrowed: it is neither replaced nor
 # claimed here, and that desktop's ID stays on record.
@@ -918,7 +932,7 @@ wait_for_new_server() {
 # An older client replacing a same-or-newer server would run below the database's migrations.
 keeps_running_server() {
   [ "$T3_ARCHIVE_MODE" = "1" ] &&
-    "$RUNNER_FILE" __ssh-helper keep-server "$DEFAULT_RUNTIME_FILE" "$REMOTE_PID" >/dev/null 2>&1
+    "$RUNNER_FILE" __ssh-helper keep-server "$DEFAULT_RUNTIME_FILE" "$REMOTE_PID" --changed-build >/dev/null 2>&1
 }
 @@T3_MANAGED_SERVER_RUNNING_SCRIPT@@
 # The server publishes its runtime record only after it answers, so one that
@@ -1136,6 +1150,9 @@ if adopt_default_server && [ -n "$ADOPTED_PID" ] && [ -n "$LAUNCHER_ID" ]; then
     printf '%s\\n' "$LAUNCHER_ID" >"$STATE_DIR/launcher"
     FOREIGN_LAUNCHER=0
     RUNNER_CHANGED=1
+    if [ -f "$SIBLING_DIR/run-t3.sh" ]; then
+      cp "$SIBLING_DIR/run-t3.sh" "$STATE_DIR/run-t3.sh"
+    fi
     if cmp -s "$RUNNER_FILE" "$SIBLING_DIR/run-t3.sh"; then
       RUNNER_CHANGED=0
     fi
@@ -1271,6 +1288,8 @@ if [ -z "$REMOTE_PORT" ]; then
   # earlier launch can still hold the old log open and keep writing to it.
   rm -f "$LOG_FILE"
   (umask 077 && : >"$LOG_FILE")
+  RUNNER_FILE="$STATE_DIR/run-t3.sh"
+  mv "$RUNNER_NEXT" "$RUNNER_FILE"
   nohup env T3CODE_NO_BROWSER=1 "$RUNNER_FILE" serve --host 127.0.0.1 --port "$REMOTE_PORT" --base-dir "$DEFAULT_SERVER_HOME" 9>&- >>"$LOG_FILE" 2>&1 < /dev/null &
   REMOTE_PID="$!"
   printf '%s\\n' "$REMOTE_PID" >"$PID_FILE"
@@ -1333,9 +1352,10 @@ exit 0
 const REMOTE_PAIRING_SCRIPT = `set -eu
 STATE_DIR="$HOME/.t3/ssh-launch/@@T3_STATE_KEY@@"
 DEFAULT_SERVER_HOME="$HOME/.t3"
-RUNNER_FILE="$STATE_DIR/run-t3.sh"
 @@T3_ENSURE_T3_HOME_SCRIPT@@
 mkdir -p "$STATE_DIR"
+RUNNER_FILE="$(mktemp "$STATE_DIR/pair-XXXXXXXX")"
+trap 'rm -f "$RUNNER_FILE"' EXIT
 cat >"$RUNNER_FILE" <<'SH'
 @@T3_RUNNER_SCRIPT@@
 SH
@@ -1409,6 +1429,7 @@ export class SshMissingRunnerError extends Schema.TaggedError<SshMissingRunnerEr
 }
 
 export function buildRemoteT3RunnerScript(input?: RemoteT3RunnerOptions): string {
+  if (input?.devBundle) return devRunner(input.devBundle);
   const nodeScriptPath = input?.nodeScriptPath?.trim() || "";
   const archiveVersion = input?.archiveVersion?.trim() || "";
   if (nodeScriptPath === "" && archiveVersion === "") {
@@ -2288,11 +2309,27 @@ const makeSshEnvironmentManager = Effect.fn("ssh/tunnel.SshEnvironmentManager.ma
       key: input.key,
     });
     const launcherId = yield* resolveLauncherId;
-    const remoteLaunch = yield* runWithSshAuth({
+    const { remoteLaunch, runner } = yield* runWithSshAuth({
       key: input.key,
       target: input.resolvedTarget,
-      operation: (authOptions) =>
-        launchOrReuseRemoteServer(input.resolvedTarget, authOptions, input.runner, launcherId),
+      operation: Effect.fn("ssh.launchRunner")(function* (authOptions: SshAuth.SshAuthOptions) {
+        const runner = input.runner?.devBuild
+          ? {
+              devBundle: yield* prepareDevBundle(
+                input.resolvedTarget,
+                authOptions,
+                input.runner.devBuild,
+              ),
+            }
+          : input.runner;
+        const remoteLaunch = yield* launchOrReuseRemoteServer(
+          input.resolvedTarget,
+          authOptions,
+          runner,
+          launcherId,
+        );
+        return { remoteLaunch, runner };
+      }),
     });
     const remotePort = remoteLaunch.remotePort;
     yield* Effect.logDebug("ssh.environment.remotePort.ready", {
@@ -2311,7 +2348,7 @@ const makeSshEnvironmentManager = Effect.fn("ssh/tunnel.SshEnvironmentManager.ma
       remotePort,
     });
     const entryScope = yield* Scope.make("sequential");
-    const tunnelEntry = yield* runWithSshAuth({
+    const connected = yield* runWithSshAuth({
       key: input.key,
       target: input.resolvedTarget,
       operation: (authOptions) => {
@@ -2342,6 +2379,7 @@ const makeSshEnvironmentManager = Effect.fn("ssh/tunnel.SshEnvironmentManager.ma
         );
       },
     }).pipe(Effect.onError(() => Scope.close(entryScope, Exit.void).pipe(Effect.ignore)));
+    const tunnelEntry = { ...connected, runner };
     tunnels.set(input.key, tunnelEntry);
     preferredPorts.set(input.key, localPort);
     const spawnerService = yield* ChildProcessSpawner.ChildProcessSpawner;
@@ -2565,7 +2603,7 @@ const makeSshEnvironmentManager = Effect.fn("ssh/tunnel.SshEnvironmentManager.ma
               key,
               target: entry.target,
               operation: (authOptions) =>
-                issueRemotePairingToken(entry.target, authOptions, runner),
+                issueRemotePairingToken(entry.target, authOptions, entry.runner ?? runner),
             }).pipe(
               Effect.onExit((exit) =>
                 Exit.isFailure(exit) && claim !== undefined

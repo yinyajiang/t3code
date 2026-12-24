@@ -111,6 +111,13 @@ const launchStateKey = (command: ChildProcess.Command) =>
   /exec sh -s -- ([^"]+)"/u.exec(commandArgs(command).join(" "))?.[1];
 
 describe("ssh tunnel scripts", () => {
+  it("downloads missing runtimes from the fork", () => {
+    assert.include(
+      SshTunnel.buildRemoteT3RunnerScript(ARCHIVE),
+      "https://github.com/yinyajiang/t3code/releases/download",
+    );
+  });
+
   it("rejects archive versions that are not a single exact version segment", () => {
     for (const archiveVersion of [
       "../other",
@@ -166,11 +173,13 @@ describe("ssh tunnel scripts", () => {
   });
 
   it.each([
-    { installed: ARCHIVE.archiveVersion, status: 0, reuses: true },
-    { installed: "9.9.9", status: 0, reuses: false },
+    { installed: ARCHIVE.archiveVersion, source: "yinyajiang/t3code", status: 0, reuses: true },
+    { installed: ARCHIVE.archiveVersion, source: "pingdotgg/t3code", status: 0, reuses: false },
+    { installed: ARCHIVE.archiveVersion, source: "yinyajiang/t3code", status: 1, reuses: false },
+    { installed: "9.9.9", source: "yinyajiang/t3code", status: 0, reuses: false },
   ])(
-    "reuses a host t3 only at exactly the requested version: installed $installed, status $status",
-    ({ installed, status, reuses }) => {
+    "checks host t3 source $source, version $installed and status $status before reuse",
+    ({ installed, status, reuses, source }) => {
       const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-ssh-runner-"));
       try {
         const bin = NodePath.join(root, "bin");
@@ -184,7 +193,7 @@ describe("ssh tunnel scripts", () => {
         );
         NodeFS.writeFileSync(
           NodePath.join(bin, "t3"),
-          `#!/bin/sh\ncase "$1" in --version) echo "t3 v${installed}"; exit ${status} ;; *) echo "host t3 $*" ;; esac\n`,
+          `#!/bin/sh\ncase "$1" in --release-source) echo "${source}" ;; --version) echo "t3 v${installed}"; exit ${status} ;; *) echo "host t3 $*" ;; esac\n`,
           { mode: 0o755 },
         );
         const runner = NodePath.join(root, "run-t3.sh");
@@ -1229,11 +1238,11 @@ server.listen(Number(flag("--port") ?? 0), host, () => {
       Effect.gen(function* () {
         const { fs, home, fakeServer, sshAsLocalShell, stateDir } =
           yield* prepare("an unrelated process");
-        const launch = (launcherId: string) =>
+        const launch = (launcherId: string, nodeScriptPath = fakeServer) =>
           SshTunnel.launchOrReuseRemoteServer(
             target,
             undefined,
-            { nodeScriptPath: fakeServer },
+            { nodeScriptPath },
             launcherId,
           ).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, sshAsLocalShell));
         const runtimePid = fs
@@ -1250,7 +1259,9 @@ server.listen(Number(flag("--port") ?? 0), host, () => {
           }),
         );
 
-        const otherDesktop = yield* launch("b".repeat(32));
+        const runner = yield* fs.readFileString(`${stateDir}/run-t3.sh`);
+        const otherDesktop = yield* launch("b".repeat(32), `${home}/other-server.mjs`);
+        assert.equal(yield* fs.readFileString(`${stateDir}/run-t3.sh`), runner);
         assert.equal(
           yield* fs.readFileString(`${stateDir}/launcher`),
           `${"a".repeat(32)}\n`,
@@ -1334,7 +1345,8 @@ const canBind = (port) =>
     server.listen(port, "127.0.0.1", () => server.close(() => resolve(true)));
   });
 (async () => {
-  if (args[0] === "--version") return console.log(version);
+  if (args[0] === "--version") return console.log("t3 v"+version);
+ if(args[0]==="--release-source")return console.log("yinyajiang/t3code");
   if (args[0] === "serve") {
     const server = http.createServer((_request, response) => response.end("ok"));
     server.listen(Number(flag("--port")), "127.0.0.1", () => {
@@ -1444,7 +1456,7 @@ const canBind = (port) =>
       yield* fs.writeFileString(`${stateDir}/port`, `${yield* freeLoopbackPort}\n`);
       yield* fs.writeFileString(fakeT3, FAKE_T3);
       for (const version of versions) {
-        const runtimeDir = `${home}/.t3/runtime/versions/${version}`;
+        const runtimeDir = `${home}/.t3/runtime/yinyajiang/t3code/versions/${version}`;
         yield* fs.makeDirectory(runtimeDir, { recursive: true });
         // The runner gets only HOME, so `node` would resolve on sh's default PATH, which may not have it.
         yield* fs.writeFileString(

@@ -5,6 +5,11 @@ import { enableCliCompileCache } from "./cliCompileCache.ts";
 // paths dispatch before the full CLI module graph (seconds of evaluation) loads.
 export async function runCliCommand() {
   const command = process.argv[2];
+  if (process.argv.length === 3 && command === "--release-source") {
+    const { RELEASE_REPOSITORY } = await import("@t3tools/shared/cliRelease");
+    process.stdout.write(RELEASE_REPOSITORY + "\n");
+    return;
+  }
   if (process.argv.length === 3 && (command === "--version" || command === "-v")) {
     // SSH setup probes the installed version; it needs neither the socket guards nor Effect.
     const { printCliVersion } = await import("./cliVersion.ts");

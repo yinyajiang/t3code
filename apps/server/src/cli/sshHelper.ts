@@ -8,7 +8,7 @@ import * as NodeNet from "node:net";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { Argument, Command } from "effect/cli";
+import { Argument, Command, Flag } from "effect/cli";
 
 import packageJson from "../../package.json" with { type: "json" };
 import { compareExactServiceVersions, isExactServiceVersion } from "../cloud/serviceProtocol.ts";
@@ -150,27 +150,34 @@ const decodeRunningServer = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Struct({ pid: Schema.Number, serverVersion: Schema.String })),
 );
 
-/** True when the runtime file names `pid` and a server version at or above `ownVersion`. */
-export const keepsRunningServer = (runtimeJson: string, pid: number, ownVersion: string) =>
+/** A changed build can replace an equal version, but never downgrade a newer database. */
+export const keepsRunningServer = (
+  runtimeJson: string,
+  pid: number,
+  ownVersion: string,
+  changedBuild = false,
+) =>
   Option.match(decodeRunningServer(runtimeJson), {
     onNone: () => false,
-    onSome: (runtime) =>
-      runtime.pid === pid &&
-      isExactServiceVersion(runtime.serverVersion) &&
-      compareExactServiceVersions(runtime.serverVersion, ownVersion) >= 0,
+    onSome: (runtime) => {
+      if (runtime.pid !== pid || !isExactServiceVersion(runtime.serverVersion)) return false;
+      const order = compareExactServiceVersions(runtime.serverVersion, ownVersion);
+      return order > 0 || (order === 0 && !changedBuild);
+    },
   });
 
-/** Exits 0 when the managed server `pid` runs this version or a newer one, else 1. */
 const keepServer = Command.make("keep-server", {
   runtimeFile: Argument.String("runtime-file"),
   pid: Argument.Int("pid"),
+  changedBuild: Flag.Boolean("changed-build"),
 }).pipe(
-  Command.withHandler(({ runtimeFile, pid }) =>
+  Command.withHandler(({ runtimeFile, pid, changedBuild }) =>
     Effect.sync(() => {
       const runtimeJson = NodeFS.existsSync(runtimeFile)
         ? NodeFS.readFileSync(runtimeFile, "utf8")
         : "";
-      if (!keepsRunningServer(runtimeJson, pid, packageJson.version)) process.exitCode = 1;
+      if (!keepsRunningServer(runtimeJson, pid, packageJson.version, changedBuild))
+        process.exitCode = 1;
     }),
   ),
 );

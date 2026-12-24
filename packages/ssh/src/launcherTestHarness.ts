@@ -226,7 +226,7 @@ PATH=/usr/bin:/bin exec ps "$@"`,
     }
     if (options.archive) {
       executable("node", 'printf "unexpected host node invocation\\n" >&2; exit 1');
-      const version = NodePath.join(home, ".t3/runtime/versions/1.2.3");
+      const version = NodePath.join(home, ".t3/runtime/yinyajiang/t3code/versions/1.2.3");
       NodeFS.mkdirSync(version, { recursive: true });
       NodeFS.writeFileSync(NodePath.join(version, ".install-complete"), "1.2.3");
       NodeFS.writeFileSync(
@@ -243,7 +243,8 @@ await Effect.runPromise(Command.runWith(sshHelperCommand, { version: "1.2.3" })(
         NodePath.join(version, "t3"),
         `#!/bin/sh
 set -eu
-if [ "$1" = --version ]; then printf 1.2.3; exit; fi
+if [ "$1" = --version ]; then printf "t3 v1.2.3"; exit; fi
+if [ "$1" = --release-source ]; then printf "yinyajiang/t3code"; exit; fi
 [ "$1" = __ssh-helper ]
 case "$2" in
   update-remaining) printf 'marker %s\\n' "$(cat "$HOME/clock")" >> "$HOME/events"; exec "$TEST_REAL_NODE" --require "$HOME/clock.cjs" "$HOME/helper.ts" "$2" "$3" ;;

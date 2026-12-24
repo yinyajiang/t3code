@@ -1,3 +1,7 @@
+import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import { packSshArchive } from "../apps/server/scripts/sshBundle.ts";
+import { prepareDevBundle } from "../packages/ssh/src/devBundle.ts";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import * as ConfigProvider from "effect/ConfigProvider";
@@ -10,6 +14,83 @@ import * as Stream from "effect/Stream";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import { awaitCliNotarization, signMacArchiveContents } from "./build-cli-archive.ts";
+
+// Exercises the POSIX remote install script under a temporary HOME.
+it.live.skipIf(HostProcess.Platform.defaultValue() === "win32")(
+  "SSH archives reuse identical builds, upload only changes and repair missing dependencies",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+      const root = yield* fs.makeTempDirectoryScoped();
+      const cache = root + "/.t3/ssh-build";
+      yield* fs.makeDirectory(cache, { recursive: true });
+      yield* fs.makeDirectory(root + "/apps/server/scripts", { recursive: true });
+      yield* fs.writeFileString(
+        root + "/apps/server/scripts/sshBundle.ts",
+        `import {copyFileSync} from "node:fs";
+ copyFileSync("result",process.argv.at(-1));
+ console.log("unrelated package manager notification");`,
+      );
+      yield* fs.writeFileString(root + "/node", '#!/bin/sh\nexec node "$@"\n');
+      yield* fs.chmod(root + "/node", 0o755);
+      yield* fs.makeDirectory(root + "/node_modules");
+      yield* fs.writeFileString(root + "/node_modules/native", "dependency");
+      const runtime = yield* packSshArchive(cache, root, ["node", "node_modules/native"]);
+      yield* fs.makeDirectory(root + "/client");
+      yield* fs.writeFileString(root + "/client/index.html", "client");
+      const pack = Effect.fn("test.pack")(function* (version: string) {
+        yield* fs.writeFileString(root + "/bin.mjs", version);
+        const app = yield* packSshArchive(cache, root, ["client/index.html", "bin.mjs"]);
+        yield* fs.writeFileString(root + "/result", `{"runtime":"${runtime}","app":"${app}"}`);
+        return app;
+      });
+      const first = yield* pack("first");
+      assert.equal(yield* pack("first"), first);
+      const shell = ChildProcessSpawner.make((command) => {
+        if (!ChildProcess.isStandardCommand(command) || command.command !== "ssh")
+          return spawner.spawn(command);
+        const args = command.args.slice(command.args.indexOf("--") + 2);
+        return spawner.spawn(
+          ChildProcess.make("sh", ["-c", args.join(" ")], {
+            ...command.options,
+            env: { HOME: root },
+            extendEnv: true,
+          }),
+        );
+      });
+      const sync = prepareDevBundle(
+        { alias: "test", hostname: "test", port: null, username: null },
+        {},
+        { root, node: process.execPath },
+      ).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, shell));
+      const installed = root + "/.t3/ssh-dev/" + runtime;
+      yield* sync;
+      yield* fs.rename(cache + "/" + runtime + ".tgz", root + "/saved");
+      yield* fs.remove(cache + "/" + first + ".tgz");
+      yield* sync;
+      const second = yield* pack("second");
+      yield* sync;
+      assert.equal(yield* fs.readFileString(installed + "/" + second + "/bin.mjs"), "second");
+      yield* fs.rename(root + "/saved", cache + "/" + runtime + ".tgz");
+      yield* fs.remove(cache + "/" + second + ".tgz");
+      const live = installed + "/" + "a".repeat(64);
+      const obsolete = installed + "/" + "b".repeat(64);
+      for (const dir of [live, obsolete]) {
+        yield* fs.makeDirectory(dir);
+        yield* fs.writeFileString(dir + "/bin.mjs", "old");
+        yield* fs.writeFileString(dir + "/.install-complete", "old");
+      }
+      yield* fs.writeFileString(live + "/.server-pid", String(process.pid));
+      for (const dir of [live, obsolete]) yield* fs.utimes(dir, 1, 1);
+      yield* fs.remove(installed + "/node_modules/native");
+      yield* sync;
+      assert.isTrue(yield* fs.exists(live));
+      assert.isFalse(yield* fs.exists(obsolete));
+      assert.equal(yield* fs.readFileString(installed + "/node_modules/native"), "dependency");
+      assert.equal(yield* fs.readFileString(installed + "/" + first + "/bin.mjs"), "first");
+    }).pipe(Effect.scoped, Effect.provide([NodeServices.layer, NodeCrypto.layer])),
+);
 
 const signedEnv = {
   T3CODE_CLI_MAC_SIGN_IDENTITY: "Developer ID Application: Test (TEAM)",

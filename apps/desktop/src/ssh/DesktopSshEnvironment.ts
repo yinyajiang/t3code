@@ -94,6 +94,9 @@ export const resolveDesktopSshCliRunner = (
       nodeEngineRange: serverPackageJson.engines.node,
     };
   }
+  if (environment.isDevelopment) {
+    return { devBuild: { root: environment.appRoot, node: env.T3CODE_DEV_NODE_BINARY ?? "node" } };
+  }
   const releaseBaseUrl = env[CLI_RELEASE_BASE_URL_ENV]?.trim() || undefined;
   return {
     archiveVersion: environment.appVersion,

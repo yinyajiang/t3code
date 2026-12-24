@@ -38,6 +38,7 @@ export interface RunSshCommandOptions extends SshAuthOptions {
   readonly preHostArgs?: ReadonlyArray<string>;
   readonly remoteCommandArgs?: ReadonlyArray<string>;
   readonly stdin?: string;
+  readonly stdinFile?: string;
   readonly timeoutMs?: number;
   /** Keep the end of long failed-command stdout, where the final cause usually is. */
   readonly keepErrorOutputTail?: boolean;
@@ -283,7 +284,7 @@ const runSshCommandInScope = Effect.fn("ssh/command.runSshCommand.inScope")(func
   yield* Effect.logDebug("ssh.command.start", {
     ...sshTargetLogFields(target),
     command: [sshCommand, ...args],
-    hasStdin: input.stdin !== undefined,
+    hasStdin: input.stdin !== undefined || input.stdinFile !== undefined,
     timeoutMs: input.timeoutMs ?? DEFAULT_SSH_COMMAND_TIMEOUT_MS,
   });
   const child = yield* spawner
@@ -293,7 +294,9 @@ const runSshCommandInScope = Effect.fn("ssh/command.runSshCommand.inScope")(func
         extendEnv: true,
         forceKillAfter: "1 second",
         stdin: {
-          stream: stdinStream(input.stdin),
+          stream: input.stdinFile
+            ? (yield* FileSystem.FileSystem).stream(input.stdinFile)
+            : stdinStream(input.stdin),
           endOnDone: true,
         },
       }),
@@ -398,7 +401,7 @@ export const runSshCommand = Effect.fn("ssh/command.runSshCommand")(function* (
             timeoutMs: input.timeoutMs ?? DEFAULT_SSH_COMMAND_TIMEOUT_MS,
             remoteCommandArgs: input.remoteCommandArgs ?? [],
             preHostArgs: input.preHostArgs ?? [],
-            hasStdin: input.stdin !== undefined,
+            hasStdin: input.stdin !== undefined || input.stdinFile !== undefined,
             stdout: diagnosticStdout,
             stderr,
           });
