@@ -4755,8 +4755,8 @@ const layerWsRpc = (
                   }),
               ),
             ),
-          [WS_METHODS.projectsWriteFile]: (input) =>
-            workspaceFileSystem.writeFile(input).pipe(
+          [WS_METHODS.projectsWriteFile]: (input) => {
+            const write = workspaceFileSystem.writeFile(input).pipe(
               Effect.mapError(
                 (cause) =>
                   new ProjectWriteFileError({
@@ -4766,7 +4766,9 @@ const layerWsRpc = (
                     cause,
                   }),
               ),
-            ),
+            );
+            return input.notebook ? authorizeEffect(AuthTerminalOperateScope, write) : write;
+          },
           [WS_METHODS.projectsMutate]: (mutation) =>
             startup.enqueueCommand(mutateProject(mutation)).pipe(
               Effect.mapError(
@@ -4782,6 +4784,12 @@ const layerWsRpc = (
               ),
             ),
           [WS_METHODS.shellOpenInEditor]: (input) => externalLauncher.launchEditor(input),
+          [WS_METHODS.filesystemMutateEntry]: (input) =>
+            input.notebook
+              ? authorizeEffect(AuthTerminalOperateScope, workspaceFileSystem.mutateEntry(input))
+              : workspaceFileSystem.mutateEntry(input),
+          [WS_METHODS.filesystemCreateDirectory]: (input) =>
+            authorizeEffect(AuthTerminalOperateScope, workspaceFileSystem.createDirectory(input)),
           [WS_METHODS.filesystemGetMetadata]: (input) => workspaceFileSystem.getMetadata(input),
           [WS_METHODS.filesystemBrowse]: (input) =>
             workspaceEntries.browse(input).pipe(

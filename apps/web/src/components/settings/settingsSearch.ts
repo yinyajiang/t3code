@@ -937,6 +937,12 @@ const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
+    id: "notebook-directory",
+    title: msg("Notebook folder"),
+    to: "/settings/general",
+    searchTerms: [msg("Notebook"), msg("Files")],
+  },
+  {
     id: "usage-limits-show-used",
     title: msg("Show usage consumed"),
     to: "/settings/general",

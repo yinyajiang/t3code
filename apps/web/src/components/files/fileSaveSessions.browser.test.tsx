@@ -83,6 +83,38 @@ function MarkdownSurface() {
 }
 
 describe("file save sessions in React", () => {
+  it("saves a nested note relative to its original root", async () => {
+    const note = { ...target, relativePath: "/notes/sub/note.md" };
+    function Note() {
+      useFileSaveSession(note, onPendingChange);
+      return null;
+    }
+    await using screen = await render(<Note />, { router: false });
+    runAtomCommand.mockReset().mockResolvedValue(AsyncResult.success(undefined));
+    using _timers = fakeTimers();
+    setProjectFileQueryData(
+      note.environmentId,
+      note.cwd,
+      note.relativePath,
+      "new",
+      "old",
+      "/notes",
+    );
+    changeFileSaveSession(note, "new");
+    await screen.rerender(<div />);
+    await vi.runAllTimersAsync();
+    expect(runAtomCommand.mock.calls.map(([, , request]) => request.input)).toEqual([
+      {
+        cwd: "/notes",
+        relativePath: "sub/note.md",
+        notebook: true,
+        contents: "new",
+        ifRevisions: [fileContentRevision("old")],
+      },
+    ]);
+    dropFileDraft(note);
+  });
+
   it("writes a pending draft once when the file switches surfaces under StrictMode", async () => {
     let finishWrite = () => {};
     runAtomCommand.mockReset().mockImplementation(

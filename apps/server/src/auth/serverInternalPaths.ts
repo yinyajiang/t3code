@@ -13,7 +13,22 @@ export const makeIsServerInternalPath = Effect.gen(function* () {
   const path = yield* Path.Path;
   // Native realpath returns the on-disk letter case.
   const realPath = (value: string) =>
-    Effect.promise(() => NodeFSP.realpath(value).catch(() => path.resolve(value)));
+    Effect.promise(async () => {
+      const absolute = path.resolve(value);
+      let candidate = absolute;
+      while (true) {
+        try {
+          return path.join(await NodeFSP.realpath(candidate), path.relative(candidate, absolute));
+        } catch (error) {
+          if (
+            (error as NodeJS.ErrnoException).code !== "ENOENT" ||
+            path.dirname(candidate) === candidate
+          )
+            return absolute;
+          candidate = path.dirname(candidate);
+        }
+      }
+    });
   return Effect.fn("ServerInternalPaths.isServerInternalPath")(function* (filePath: string) {
     const [file, stateDir, secretsDir] = yield* Effect.all(
       [realPath(filePath), realPath(config.stateDir), realPath(config.secretsDir)],

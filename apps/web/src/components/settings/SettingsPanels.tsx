@@ -1,9 +1,11 @@
+import { isValidNotebookDirectory } from "@t3tools/client-runtime/project-entry-path";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
 import { useAtomValue } from "@effect/atom-react";
 import { NotificationSettings } from "./NotificationSettings";
 import { TelemetrySettings } from "./TelemetrySettings";
 import { SidebarNavigationSettings } from "./SidebarNavigationSettings";
+import { DEFAULT_NOTEBOOK_DIRECTORY, useNotebookDirectory } from "../../hooks/useNotebookDirectory";
 import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
 import {
   DEFAULT_RESIZE_IMAGE_ATTACHMENTS,
@@ -472,6 +474,7 @@ export function useSettingsRestore(onRestored?: () => void) {
   const messages = useMessages();
   const gt = useGT();
   const [hiddenNavigationEntries, setHiddenNavigationEntries] = useHiddenNavigationEntries();
+  const [notebookDirectory, setNotebookDirectory] = useNotebookDirectory();
   const [resizeImageAttachments, setResizeImageAttachments] = useResizeImageAttachments();
   const {
     theme,
@@ -492,6 +495,7 @@ export function useSettingsRestore(onRestored?: () => void) {
   const isBackgroundActivityDirty = hasChangedBackgroundActivitySettings(settings);
 
   const changedSettingLabels = [
+    ...(notebookDirectory !== DEFAULT_NOTEBOOK_DIRECTORY ? [gt`Notebook folder`] : []),
     ...(hiddenNavigationEntries.length > 0 ? [gt`Navigation entries`] : []),
     ...(theme !== "system" ? [gt`Theme`] : []),
     ...(!followSystem ? [gt`Follow system`] : []),
@@ -814,6 +818,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       enableAgentBrowserAccess: DEFAULT_UNIFIED_SETTINGS.enableAgentBrowserAccess,
     });
     setHiddenNavigationEntries([]);
+    setNotebookDirectory(DEFAULT_NOTEBOOK_DIRECTORY);
     setResizeImageAttachments(DEFAULT_RESIZE_IMAGE_ATTACHMENTS);
     onRestored?.();
   };
@@ -878,6 +883,7 @@ function AutoSettleDaysInput({
 }
 
 export function GeneralSettingsPanel() {
+  const [notebookDirectory, setNotebookDirectory] = useNotebookDirectory();
   const gt = useGT();
   const m = useMessages();
   const setting = useSearchableSetting();
@@ -1209,6 +1215,44 @@ export function GeneralSettingsPanel() {
       </SettingsSection>
 
       <SettingsSection id="display" title={gt`Display`}>
+        <SettingsRow
+          {...setting("notebook-directory")}
+          devicePreference
+          description={gt`Notebook opens this folder on the thread’s machine. Use ~/ for its home directory.`}
+          resetAction={
+            notebookDirectory !== DEFAULT_NOTEBOOK_DIRECTORY ? (
+              <SettingResetButton
+                ariaLabel={gt`Reset Notebook folder`}
+                onClick={() => setNotebookDirectory(DEFAULT_NOTEBOOK_DIRECTORY)}
+              />
+            ) : null
+          }
+          control={
+            <DraftInput
+              size="sm"
+              className="w-full sm:w-72"
+              dir="ltr"
+              value={notebookDirectory}
+              placeholder={DEFAULT_NOTEBOOK_DIRECTORY}
+              normalizeDraft={resolvePastedPath}
+              spellCheck={false}
+              aria-label={gt`Notebook folder`}
+              onCommit={(next) => {
+                const path = next.trim() || DEFAULT_NOTEBOOK_DIRECTORY;
+                if (!isValidNotebookDirectory(path)) {
+                  toastManager.add(
+                    stackedThreadToast({
+                      type: "error",
+                      title: gt`Enter an absolute path or a path starting with ~/.`,
+                    }),
+                  );
+                  return;
+                }
+                setNotebookDirectory(path);
+              }}
+            />
+          }
+        />
         <SettingsRow
           {...setting("usage-limits-show-used")}
           description={

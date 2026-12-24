@@ -27,6 +27,16 @@ export const FilesystemGetMetadataResult = Schema.Struct({
 });
 export type FilesystemGetMetadataResult = typeof FilesystemGetMetadataResult.Type;
 
+export const FilesystemCreateDirectoryInput = Schema.Struct({
+  path: TrimmedNonEmptyString.check(Schema.isMaxLength(FILESYSTEM_BROWSE_PATH_MAX_LENGTH)),
+});
+export type FilesystemCreateDirectoryInput = typeof FilesystemCreateDirectoryInput.Type;
+
+export class FilesystemCreateDirectoryError extends Schema.TaggedError<FilesystemCreateDirectoryError>()(
+  "FilesystemCreateDirectoryError",
+  { path: Schema.String },
+) {}
+
 export const FilesystemBrowseInput = Schema.Struct({
   partialPath: TrimmedNonEmptyString.check(Schema.isMaxLength(FILESYSTEM_BROWSE_PATH_MAX_LENGTH)),
   cwd: Schema.optional(NonBlankString.check(Schema.isMaxLength(FILESYSTEM_BROWSE_PATH_MAX_LENGTH))),
@@ -90,3 +100,24 @@ export class FilesystemBrowseError extends Schema.TaggedError<FilesystemBrowseEr
     } as any);
   }
 }
+
+const entryName = Schema.NonEmptyString.check(
+  Schema.isMaxLength(255),
+  Schema.isPattern(/^(?!\.{1,2}$)[^/\\:\0]+$/u),
+);
+export const FilesystemMutation = Schema.Struct({
+  cwd: TrimmedNonEmptyString,
+  relativePath: Schema.NonEmptyString.check(
+    Schema.isMaxLength(FILESYSTEM_METADATA_PATH_MAX_LENGTH),
+  ),
+  notebook: Schema.Boolean,
+  action: Schema.Union([
+    Schema.Struct({ kind: Schema.Literal("createFile") }),
+    Schema.Struct({ kind: Schema.Literal("createFolder") }),
+    Schema.Struct({ kind: Schema.Literal("rename"), name: entryName }),
+    Schema.Struct({ kind: Schema.Literal("delete") }),
+  ]),
+});
+export type FilesystemMutation = typeof FilesystemMutation.Type;
+export const FilesystemMutationResult = Schema.Literals(["ok", "exists", "failed", "not_empty"]);
+export type FilesystemMutationResult = typeof FilesystemMutationResult.Type;

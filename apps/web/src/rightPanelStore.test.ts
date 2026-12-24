@@ -546,6 +546,15 @@ describe("rightPanelStore", () => {
     });
   });
 
+  it("removes the previous breadcrumb trail on a folder rename", () => {
+    const store = useRightPanelStore.getState();
+    store.openFile(refA, "src/ui");
+    store.navigateFolder(refA, "file:src/ui", "src", "src/ui");
+    store.renameFileSurface(refA, "file:src", "lib");
+    const state = selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
+    expect(state.activeSurfaceId).toBe("file:lib");
+    expect(state.surfaces[0]).not.toHaveProperty("folderTrail");
+  });
   it("walks a folder browser up and back down in one tab", () => {
     const store = useRightPanelStore.getState();
     const state = () =>

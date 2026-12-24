@@ -15,7 +15,13 @@ import { resolveEventKeys } from "@t3tools/shared/keybindingMatching";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Cause from "effect/Cause";
 import { T, useGT, useMessages } from "gt-react";
-import { ChevronsDownUpIcon, ChevronsUpDownIcon } from "lucide-react";
+import { FileEntryDialog, type EntryPrompt } from "./FileEntryDialog";
+import {
+  FilePlus2Icon,
+  FolderPlusIcon,
+  ChevronsDownUpIcon,
+  ChevronsUpDownIcon,
+} from "lucide-react";
 import { type Ref, useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -69,6 +75,11 @@ interface FileBrowserPanelProps {
   /** Host-folder entries use absolute paths. Avoid full traversal: disable expand-all and search only
    * loaded folders. */
   hostFolder?: boolean;
+  notebookRoot?: string | null;
+  writable?: boolean;
+  canRemoveEntry?: (path: string) => boolean;
+  onCreateFile?: (path: string) => void;
+  onRemoveEntry?: (path: string, next?: string) => void;
   onRefreshSelectedFile?: () => void;
   workspaceMutationId: string | null;
   answersPanelFind?: boolean;
@@ -187,8 +198,15 @@ export default function FileBrowserPanel({
   onRefreshSelectedFile,
   workspaceMutationId,
   hostFolder = false,
+  notebookRoot = null,
+  writable = false,
+  onRemoveEntry,
+  canRemoveEntry,
+  onCreateFile,
   answersPanelFind = false,
 }: FileBrowserPanelProps) {
+  const [prompt, setPrompt] = useState<EntryPrompt | null>(null);
+  if (!writable && prompt) setPrompt(null);
   const selectedPath =
     requestedPath && !hostFolder ? projectEntryPath(requestedPath) : requestedPath;
   const hostEntryPath = (path: string) => joinHostPath(cwd, path);
@@ -263,6 +281,7 @@ export default function FileBrowserPanel({
       };
       const fileMenuItems = fileContextMenu.buildItems(fileTarget);
       const isFile = entryKindsRef.current.get(relativePath) === "file";
+      const pending = writable && canRemoveEntry?.(panelPath(relativePath)) === false;
       const canOpenPreview =
         onOpenFilePreview !== undefined && isFile && isMarkdownPreviewFile(relativePath);
       // The app menu owns focus; the tree's outside-click handler would dismiss it before click.
@@ -272,6 +291,12 @@ export default function FileBrowserPanel({
           [
             ...(isFile ? [{ id: "open-in-new-tab", label: gt`Open in new tab` }] : []),
             ...(canOpenPreview ? [{ id: "open-preview", label: gt`Open preview` }] : []),
+            ...(writable && !isFile
+              ? [
+                  { id: "createFile", label: gt`New file` },
+                  { id: "createFolder", label: gt`New folder` },
+                ]
+              : []),
             ...fileMenuItems,
             ...(downloadFile && item.kind !== "directory"
               ? [{ id: "download", label: gt({ context: "verb, saves a file" })`Download` }]
@@ -282,11 +307,27 @@ export default function FileBrowserPanel({
             { id: "copy-path", label: gt`Copy path` },
             { id: "copy-mention", label: gt`Copy mention` },
             { id: "add-to-chat", label: gt`Add to chat` },
+            ...(writable
+              ? [
+                  { id: "rename", label: gt`Rename`, disabled: pending },
+                  { id: "delete", label: gt`Delete`, destructive: true, disabled: pending },
+                ]
+              : []),
           ],
           position,
           pointerIsFresh ? pointer.source : undefined,
         );
         if (clicked === null) return;
+        if (
+          writable &&
+          (clicked === "rename" ||
+            clicked === "delete" ||
+            clicked === "createFile" ||
+            clicked === "createFolder")
+        ) {
+          setPrompt({ kind: clicked, path: relativePath, folder: !isFile });
+          return;
+        }
         // Open-with submenu ids are absent from the top-level item list.
         const isFileMenuAction =
           fileMenuItems.some((entry) => entry.id === clicked) || clicked.startsWith("editor:");
@@ -695,6 +736,62 @@ export default function FileBrowserPanel({
         className="flex h-10 min-h-10 shrink-0 items-center gap-1 border-b border-border/60 bg-background px-2 in-data-[preview-panel-mode=inline]:mb-1 in-data-[preview-panel-mode=inline]:h-9 in-data-[preview-panel-mode=inline]:min-h-9 in-data-[preview-panel-mode=inline]:border-b-transparent"
         data-surface-subheader
       >
+        {writable && (
+          <>
+            <SharedTooltipTrigger
+              label={gt`New file`}
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={gt`New file`}
+                  onClick={() => setPrompt({ kind: "createFile", path: "", folder: false })}
+                />
+              }
+            >
+              <FilePlus2Icon />
+            </SharedTooltipTrigger>
+            <SharedTooltipTrigger
+              label={gt`New folder`}
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={gt`New folder`}
+                  onClick={() => setPrompt({ kind: "createFolder", path: "", folder: true })}
+                />
+              }
+            >
+              <FolderPlusIcon />
+            </SharedTooltipTrigger>
+            {prompt && (
+              <FileEntryDialog
+                environmentId={environmentId}
+                cwd={cwd}
+                notebookRoot={notebookRoot}
+                canRemove={() => canRemoveEntry?.(panelPath(prompt.path)) !== false}
+                prompt={prompt}
+                onClose={() => setPrompt(null)}
+                onDone={(next) => {
+                  setPrompt(null);
+                  if (query) handleSearchValueChange("");
+                  refreshDirectories();
+                  if (prompt.kind === "createFile" && onCreateFile) onCreateFile(panelPath(next));
+                  else if (prompt.kind === "createFile") onOpenFile(panelPath(next), "kept");
+                  if (prompt.kind === "createFolder" && prompt.path) {
+                    const item = model.getItem(prompt.path + "/") ?? model.getItem(prompt.path);
+                    if (item && "expand" in item) item.expand();
+                  }
+                  if (prompt.kind === "rename" || prompt.kind === "delete")
+                    onRemoveEntry?.(
+                      panelPath(prompt.path),
+                      prompt.kind === "rename" ? panelPath(next) : undefined,
+                    );
+                }}
+              />
+            )}
+          </>
+        )}
         <RefreshFilesButton isPending={isPending} onRefresh={handleRefresh} />
         <FileSearchField
           ref={searchInputRef}

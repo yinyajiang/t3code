@@ -290,6 +290,7 @@ interface RightPanelStoreState {
   /** Agent-driven activation. Not a user action, so it does not move keyboard focus. */
   revealSurface: (ref: ScopedThreadRef, surfaceId: string) => void;
   closeSurface: (ref: ScopedThreadRef, surfaceId: string) => void;
+  renameFileSurface: (ref: ScopedThreadRef, id: string, next: string) => void;
   closeSurfaces: (ref: ScopedThreadRef, surfaceIds: readonly string[]) => void;
   closeOtherSurfaces: (ref: ScopedThreadRef, surfaceId: string) => void;
   closeSurfacesToRight: (ref: ScopedThreadRef, surfaceId: string) => void;
@@ -1486,6 +1487,26 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
       revealSurface: (ref, surfaceId) =>
         set((state) =>
           automaticUpdate(state, scopedThreadKey(ref), (current) => activated(current, surfaceId)),
+        ),
+      renameFileSurface: (ref, id, next) =>
+        set((state) =>
+          userAction(state, scopedThreadKey(ref), (current) => {
+            const newId = `file:${next}` as const;
+            const existing = current.surfaces.some(
+              (surface) => surface.id === newId && surface.id !== id,
+            );
+            return {
+              ...current,
+              activeSurfaceId: current.activeSurfaceId === id ? newId : current.activeSurfaceId,
+              surfaces: current.surfaces
+                .filter((surface) => !existing || surface.id !== id)
+                .map((surface) => {
+                  if (surface.id !== id || surface.kind !== "file") return surface;
+                  const { folderTrail: _trail, ...rest } = surface;
+                  return { ...rest, id: newId, relativePath: next };
+                }),
+            };
+          }),
         ),
       closeSurface: (ref, surfaceId) => get().closeSurfaces(ref, [surfaceId]),
       closeSurfaces: (ref, surfaceIds) => {

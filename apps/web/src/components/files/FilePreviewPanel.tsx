@@ -1,5 +1,11 @@
+import { readThreadShell, readProject } from "~/state/entities";
+import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { type FileTabMode, useRightPanelStore } from "~/rightPanelStore";
+import {
+  type FileTabMode,
+  selectThreadRightPanelState,
+  useRightPanelStore,
+} from "~/rightPanelStore";
 import {
   DownloadIcon,
   CopyIcon,
@@ -94,7 +100,13 @@ import { PREFERRED_HIGHLIGHTER } from "~/lib/syntaxHighlighting";
 import { cn } from "~/lib/utils";
 import { requestWorkspaceFocus } from "~/lib/workspaceFocus";
 import type { ChatFileAttachment } from "~/types";
-import { isHostPath } from "@t3tools/shared/path";
+
+import { useFileMutations } from "./fileMutation";
+import {
+  normalizeProjectPathForComparison,
+  isHostPath,
+  workspaceRelativeFilePath,
+} from "@t3tools/shared/path";
 import { resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
 import { ScrollArea } from "~/components/ui/scroll-area";
 import { stackedThreadToast, toastManager } from "~/components/ui/toast";
@@ -120,7 +132,7 @@ import { PreviewImage } from "./PreviewImage";
 import FileBrowserPanel from "./FileBrowserPanel";
 import { FileExplorerPane } from "./FileExplorerPane";
 import { FileBreadcrumbs } from "./FileBreadcrumbs";
-import { breadcrumbPathOf, retainedBreadcrumbTrail, trailChildOf } from "./filePath";
+import { joinHostPath, breadcrumbPathOf, retainedBreadcrumbTrail, trailChildOf } from "./filePath";
 import { ChunkedMarkdown } from "./ChunkedMarkdown";
 import { createPositionMemory, PreviewPositionKey, previewPositionKey } from "./previewPosition";
 import { splitMarkdown } from "@t3tools/shared/markdownChunks";
@@ -178,6 +190,8 @@ import {
 } from "./fileSaveSessions";
 import { revisionedQuery } from "@t3tools/client-runtime/state/revisionedQuery";
 import {
+  hasUnsavedEntry,
+  clearProjectFileQueryData,
   getOptimisticProjectFileQueryData,
   getProjectFileContents,
   getProjectFileQueryAtom,
@@ -1029,6 +1043,7 @@ function WorkspaceSourcePreview({
 }
 
 interface EditableFileSurfaceProps {
+  notebookRoot: string | null;
   environmentId: EnvironmentId;
   projectId?: ProjectId | undefined;
   cwd: string;
@@ -1049,6 +1064,7 @@ interface FileSelectionOverride {
 }
 
 function EditableFileSurface({
+  notebookRoot,
   environmentId,
   projectId,
   cwd,
@@ -1144,7 +1160,7 @@ function EditableFileSurface({
     const nextContents = atBaseline ? externalFile.contents : file.contents;
     if (nextContents === getProjectFileContents(environmentId, cwd, relativePath)) return;
     setEditedContents(nextContents);
-    setProjectFileQueryData(environmentId, cwd, relativePath, nextContents, contents);
+    setProjectFileQueryData(environmentId, cwd, relativePath, nextContents, contents, notebookRoot);
     changeFileSaveSession(saveTarget, nextContents);
     if (!nextLineAnnotations) return;
     const remapped = remapFileCommentAnnotations(nextLineAnnotations);
@@ -1469,6 +1485,7 @@ function EditableFileSurface({
 }
 
 function RenderedMarkdownSurface({
+  notebookRoot,
   environmentId,
   cwd,
   relativePath,
@@ -1501,7 +1518,14 @@ function RenderedMarkdownSurface({
           getOptimisticProjectFileQueryData(environmentId, cwd, relativePath)?.contents ?? contents;
         const nextContents = setMarkdownTaskChecked(currentContents, markerOffset, checked);
         if (nextContents === currentContents) return;
-        setProjectFileQueryData(environmentId, cwd, relativePath, nextContents, currentContents);
+        setProjectFileQueryData(
+          environmentId,
+          cwd,
+          relativePath,
+          nextContents,
+          currentContents,
+          notebookRoot,
+        );
         changeFileSaveSession(saveTarget, nextContents);
       };
 
@@ -1640,6 +1664,12 @@ function FilePreviewPanelContent({
   const isHtml = relativePath !== null && !isPdf && isBrowserPreviewFile(relativePath);
   const isHostFile =
     attachment !== undefined || (relativePath !== null && isHostPath(relativePath));
+  const { available, notebookRoot } = useFileMutations(environmentId);
+  const notebookPath =
+    relativePath && isHostFile && !attachment
+      ? workspaceRelativeFilePath(relativePath, notebookRoot)
+      : null;
+  const readOnlyHost = isHostFile && !notebookPath;
   const fileAccess = useFilesystemReadAccess(environmentId, m);
   const { canReadFiles } = fileAccess;
   const canWriteFiles = useEnvironmentScope(environmentId, AuthFilesystemWriteScope);
@@ -1663,7 +1693,37 @@ function FilePreviewPanelContent({
   const isFolder =
     attachment === undefined &&
     (file.isNotFile || (folderTrail !== undefined && file.data === null && file.error === null));
-  const hostFolderPath = isFolder && isHostFile ? relativePath : null;
+  const entryTabs = (entry: string) => {
+    const state = useRightPanelStore.getState().byThreadKey;
+    const host = isHostPath(entry);
+    return Object.keys(state).flatMap((key) => {
+      const ref = parseScopedThreadKey(key);
+      if (!ref || ref.environmentId !== environmentId) return [];
+      if (!host && ref.threadId !== threadRef.threadId) {
+        const thread = readThreadShell(ref);
+        if (!thread) return [];
+        const root =
+          thread.worktreePath ??
+          readProject({ environmentId, projectId: thread.projectId })?.workspaceRoot;
+        if (
+          !root ||
+          normalizeProjectPathForComparison(root) !== normalizeProjectPathForComparison(cwd)
+        )
+          return [];
+      }
+      return selectThreadRightPanelState(state, ref).surfaces.flatMap((surface) => {
+        if (
+          surface.kind !== "file" ||
+          surface.attachment ||
+          host !== isHostPath(surface.relativePath)
+        )
+          return [];
+        const suffix = workspaceRelativeFilePath(surface.relativePath, entry);
+        return suffix === null ? [] : [{ ...surface, ref, suffix }];
+      });
+    });
+  };
+  const hostFolderPath = isFolder && isHostFile ? relativePath : notebookPath ? notebookRoot : null;
   // A chat-linked folder reads as a file until its read settles, and a trail only implies a folder.
   const fileManagerAction = fileManagerActionForPath({
     isFolder: relativePath === null || file.isNotFile,
@@ -1675,7 +1735,7 @@ function FilePreviewPanelContent({
   const [explorerOpen, setExplorerOpen] = useState(() => !dialog && initialExplorerOpen());
   const [documentActionsSlot, setDocumentActionsSlot] = useState<HTMLElement | null>(null);
   const showExplorer = shouldShowFileExplorer({
-    relativePath: previewPath,
+    relativePath: notebookPath && previewPath ? notebookPath : previewPath,
     explorerOpen,
     attachmentOpen: attachment !== undefined,
   });
@@ -1746,7 +1806,7 @@ function FilePreviewPanelContent({
     !isDocument;
   const mayOpenEditor =
     previewPath !== null &&
-    !isHostFile &&
+    !readOnlyHost &&
     canWriteFiles &&
     file.error === null &&
     !file.data?.truncated &&
@@ -2090,7 +2150,7 @@ function FilePreviewPanelContent({
           ) : null}
           {/* Document previews render their actions here instead of a second header row. */}
           <div ref={setDocumentActionsSlot} className="contents" />
-          {!isHostFile && previewPath !== null ? (
+          {!readOnlyHost && previewPath !== null ? (
             <FileSurfaceAction
               label={explorerOpen ? gt`Hide file explorer` : gt`Show file explorer`}
               pressed={explorerOpen}
@@ -2354,6 +2414,7 @@ function FilePreviewPanelContent({
               </Suspense>
             ) : isMarkdown && renderMarkdown ? (
               <RenderedMarkdownSurface
+                notebookRoot={notebookRoot}
                 key={relativePath}
                 environmentId={environmentId}
                 cwd={cwd}
@@ -2363,7 +2424,10 @@ function FilePreviewPanelContent({
                 // A refresh re-mints embedded images too; their cached URLs keep the old bytes.
                 workspaceMutationId={withRefreshRevision(workspaceMutationId, fileRefreshRevision)}
                 readOnly={
-                  file.data.truncated || file.data.readOnly === true || isHostFile || !canWriteFiles
+                  file.data.truncated ||
+                  file.data.readOnly === true ||
+                  readOnlyHost ||
+                  !canWriteFiles
                 }
                 onPendingChange={handlePendingChange}
               />
@@ -2377,7 +2441,7 @@ function FilePreviewPanelContent({
               />
             ) : file.data.truncated ||
               file.data.readOnly === true ||
-              isHostFile ||
+              readOnlyHost ||
               !canWriteFiles ? (
               <WorkspaceSourcePreview
                 key={`${threadRef.threadId}:${relativePath}`}
@@ -2391,6 +2455,7 @@ function FilePreviewPanelContent({
             ) : (
               <DiffWorkerPoolProvider>
                 <EditableFileSurface
+                  notebookRoot={notebookRoot}
                   key={`${threadRef.threadId}:${relativePath}:${resolvedTheme}`}
                   environmentId={environmentId}
                   projectId={projectId}
@@ -2424,10 +2489,36 @@ function FilePreviewPanelContent({
                 cwd={hostFolderPath ?? cwd}
                 projectName={hostFolderPath ?? projectName}
                 hostFolder={hostFolderPath !== null}
+                notebookRoot={hostFolderPath ? notebookRoot : null}
+                canRemoveEntry={(entry) => !hasUnsavedEntry(environmentId, cwd, entry)}
+                onRemoveEntry={(entry, next) => {
+                  const store = useRightPanelStore.getState();
+                  for (const tab of entryTabs(entry)) {
+                    clearProjectFileQueryData(environmentId, cwd, tab.relativePath);
+                    if (next)
+                      store.renameFileSurface(
+                        tab.ref,
+                        tab.id,
+                        tab.suffix === "."
+                          ? next
+                          : isHostPath(next)
+                            ? joinHostPath(next, tab.suffix)
+                            : next + "/" + tab.suffix,
+                      );
+                    else store.closeSurfaces(tab.ref, [tab.id]);
+                  }
+                }}
+                onCreateFile={(path) => {
+                  if (isMarkdownPreviewFile(path)) setRenderMarkdownPreferred(false);
+                  onOpenFile(path, "kept");
+                }}
+                writable={available && (!isHostFile || !!notebookPath)}
                 selectedPath={
                   hostFolderPath === null
                     ? relativePath
-                    : trailChildOf(hostFolderPath, breadcrumbTrail ?? hostFolderPath)
+                    : !isFolder && notebookPath
+                      ? notebookPath
+                      : trailChildOf(hostFolderPath, breadcrumbTrail ?? hostFolderPath)
                 }
                 selectedPathRevealId={revealRequestId}
                 onOpenFile={onOpenFile}

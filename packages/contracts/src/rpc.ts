@@ -111,6 +111,10 @@ import { ClientActivityReportInput } from "./background.ts";
 import {
   FilesystemGetMetadataInput,
   FilesystemGetMetadataResult,
+  FilesystemMutation,
+  FilesystemMutationResult,
+  FilesystemCreateDirectoryInput,
+  FilesystemCreateDirectoryError,
   FilesystemBrowseInput,
   FilesystemBrowseResult,
   FilesystemBrowseError,
@@ -557,6 +561,8 @@ export const WS_METHODS = {
 
   shellOpenInEditor: "shell.openInEditor",
 
+  filesystemMutateEntry: "filesystem.mutateEntry",
+  filesystemCreateDirectory: "filesystem.createDirectory",
   filesystemBrowse: "filesystem.browse",
   workspaceListFolders: "workspace.listFolders",
   workspaceScanFolders: "workspace.scanFolders",
@@ -1920,6 +1926,18 @@ const WsFilesystemGetMetadataRpc = Rpc.make(WS_METHODS.filesystemGetMetadata, {
   error: EnvironmentAuthorizationError,
 });
 
+const WsFilesystemMutateEntryRpc = Rpc.make(WS_METHODS.filesystemMutateEntry, {
+  payload: FilesystemMutation,
+  success: FilesystemMutationResult,
+  error: EnvironmentAuthorizationError,
+});
+
+const WsFilesystemCreateDirectoryRpc = Rpc.make(WS_METHODS.filesystemCreateDirectory, {
+  payload: FilesystemCreateDirectoryInput,
+  success: Schema.String,
+  error: Schema.Union([FilesystemCreateDirectoryError, EnvironmentAuthorizationError]),
+});
+
 const WsFilesystemBrowseRpc = Rpc.make(WS_METHODS.filesystemBrowse, {
   payload: FilesystemBrowseInput,
   success: FilesystemBrowseResult,
@@ -2976,6 +2994,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsProjectsWriteFileRpc,
   WsProjectsMutateRpc,
   WsShellOpenInEditorRpc,
+  WsFilesystemMutateEntryRpc,
+  WsFilesystemCreateDirectoryRpc,
   WsFilesystemBrowseRpc,
   WsWorkspaceListFoldersRpc,
   WsWorkspaceScanFoldersRpc,

@@ -1,3 +1,8 @@
+import {
+  isSameOrInsideProjectPath,
+  isHostPath,
+  normalizeProjectPathForComparison,
+} from "@t3tools/shared/path";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import { useMessages, msg } from "gt-react";
@@ -34,16 +39,51 @@ export function optimisticFileAtom(
   cwd: string,
   relativePath: string,
 ) {
-  return projectEnvironment.optimisticFile({ environmentId, cwd, relativePath });
+  return projectEnvironment.optimisticFile({
+    environmentId,
+    ...(isHostPath(relativePath)
+      ? { cwd: "", relativePath: normalizeProjectPathForComparison(relativePath) }
+      : { cwd, relativePath }),
+  });
 }
 
 // Dirty contents must survive a closed preview, including failed or unauthorized saves.
-const unsavedFileMounts = new Map<ReturnType<typeof optimisticFileAtom>, () => void>();
+const unsavedFileMounts = new Map<
+  ReturnType<typeof optimisticFileAtom>,
+  {
+    unmount: () => void;
+    environmentId: EnvironmentId;
+    cwd: string;
+    path: string;
+    notebookRoot: string | null;
+  }
+>();
+export function hasUnsavedEntry(environmentId: EnvironmentId, cwd: string, entry: string) {
+  const host = isHostPath(entry);
+  for (const target of unsavedFileMounts.values()) {
+    if (target.environmentId !== environmentId || host !== isHostPath(target.path)) continue;
+    if (
+      !host &&
+      normalizeProjectPathForComparison(cwd) !== normalizeProjectPathForComparison(target.cwd)
+    )
+      continue;
+    if (
+      host
+        ? isSameOrInsideProjectPath(entry, target.path)
+        : target.path === entry || target.path.startsWith(entry + "/")
+    )
+      return true;
+  }
+  return false;
+}
 
+export function draftNotebookRoot(environmentId: EnvironmentId, cwd: string, path: string) {
+  return unsavedFileMounts.get(optimisticFileAtom(environmentId, cwd, path))?.notebookRoot ?? null;
+}
 function releaseUnsavedFile(atom: ReturnType<typeof optimisticFileAtom>): void {
-  const unmount = unsavedFileMounts.get(atom);
+  const mount = unsavedFileMounts.get(atom);
   unsavedFileMounts.delete(atom);
-  unmount?.();
+  mount?.unmount();
 }
 
 interface ProjectQueryState<A> {
@@ -96,11 +136,18 @@ export function setProjectFileQueryData(
   relativePath: string,
   contents: string,
   shown: string,
+  notebookRoot: string | null = null,
 ): void {
   const atom = optimisticFileAtom(environmentId, cwd, relativePath);
   const previous = appAtomRegistry.get(atom);
   if (!unsavedFileMounts.has(atom)) {
-    unsavedFileMounts.set(atom, appAtomRegistry.mount(atom));
+    unsavedFileMounts.set(atom, {
+      environmentId,
+      cwd,
+      path: relativePath,
+      notebookRoot,
+      unmount: appAtomRegistry.mount(atom),
+    });
   }
   appAtomRegistry.set(atom, {
     ...(previous?.saved === false

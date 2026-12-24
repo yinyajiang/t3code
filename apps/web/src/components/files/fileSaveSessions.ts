@@ -1,6 +1,13 @@
+import * as Cause from "effect/Cause";
+import {
+  workspaceRelativeFilePath,
+  isHostPath,
+  normalizeProjectPathForComparison,
+} from "@t3tools/shared/path";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
   AuthFilesystemWriteScope,
+  AuthTerminalOperateScope,
   type EnvironmentId,
   ProjectWriteFileError,
 } from "@t3tools/contracts";
@@ -25,6 +32,7 @@ import { environmentSession, readEnvironmentScope, sessionHasScope } from "~/sta
 
 import { FileSaveCoordinator } from "./fileSaveCoordinator";
 import {
+  draftNotebookRoot,
   clearProjectFileQueryData,
   confirmProjectFileQueryData,
   getProjectFileQueryAtom,
@@ -206,6 +214,8 @@ function isChangedOnDisk(result: AtomCommandResult<unknown, unknown>): boolean {
 }
 
 function fileSaveKey({ environmentId, cwd, relativePath }: FileSaveTarget): string {
+  if (isHostPath(relativePath))
+    return [environmentId, "", normalizeProjectPathForComparison(relativePath)].join("\u0000");
   return `${environmentId}\u0000${cwd}\u0000${relativePath}`;
 }
 
@@ -213,15 +223,19 @@ const fileSaveSessions = createFileSaveSessions({
   debounceMs: 500,
   canPersist: ({ environmentId, cwd, relativePath }) => {
     if (!readEnvironmentScope(environmentId, AuthFilesystemWriteScope)) return false;
+    if (isHostPath(relativePath) && !readEnvironmentScope(environmentId, AuthTerminalOperateScope))
+      return false;
     const unsaved = getUnsavedProjectFile(environmentId, cwd, relativePath);
     return !unsaved?.changedOnDisk || unsaved.replaces === null;
   },
-  subscribeWritable: ({ environmentId }, onWritable) => {
+  subscribeWritable: ({ environmentId, relativePath }, onWritable) => {
     const sessionStateAtom = environmentSession.sessionStateAtom(environmentId);
     // A dropped connection keeps the stale grant while waiting, and reconnecting
     // resolves the same grant, so only a settled grant counts as regained access.
     const settledWritable = (state: Parameters<typeof sessionHasScope>[0]) =>
-      !state.waiting && sessionHasScope(state, AuthFilesystemWriteScope);
+      !state.waiting &&
+      sessionHasScope(state, AuthFilesystemWriteScope) &&
+      (!isHostPath(relativePath) || sessionHasScope(state, AuthTerminalOperateScope));
     let writable = settledWritable(appAtomRegistry.get(sessionStateAtom));
     return appAtomRegistry.subscribe(sessionStateAtom, (state) => {
       const next = settledWritable(state);
@@ -234,11 +248,20 @@ const fileSaveSessions = createFileSaveSessions({
     // Without a draft there is nothing to save, and nothing that says what a save may replace.
     if (unsaved === null) return AsyncResult.success(undefined);
     const { replaces } = unsaved;
+    const root = isHostPath(relativePath)
+      ? draftNotebookRoot(environmentId, cwd, relativePath)
+      : null;
+    const path = root ? workspaceRelativeFilePath(relativePath, root) : relativePath;
+    if (!path || path === "." || (isHostPath(relativePath) && !root))
+      return AsyncResult.failure(
+        Cause.fail(new ProjectWriteFileError({ cwd, relativePath, failure: "operation_failed" })),
+      );
     const result = await runAtomCommand(appAtomRegistry, projectEnvironment.writeFile, {
       environmentId,
       input: {
-        cwd,
-        relativePath,
+        cwd: root ?? cwd,
+        relativePath: path,
+        ...(root ? { notebook: true } : {}),
         contents,
         ...(replaces === null ? {} : { ifRevisions: replaces }),
       },

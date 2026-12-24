@@ -276,6 +276,14 @@ export function createFilesystemEnvironmentAtoms<R, E>(
   runtime: Atom.AtomRuntime<EnvironmentRegistry | R, E>,
 ) {
   return {
+    mutateEntry: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:filesystem:mutate-entry",
+      tag: WS_METHODS.filesystemMutateEntry,
+    }),
+    createDirectory: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:filesystem:create-directory",
+      tag: WS_METHODS.filesystemCreateDirectory,
+    }),
     getMetadata: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:filesystem:get-metadata",
       tag: WS_METHODS.filesystemGetMetadata,

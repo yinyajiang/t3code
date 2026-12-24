@@ -2,6 +2,12 @@
 import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
 
+import {
+  type FilesystemMutation,
+  type FilesystemMutationResult,
+  FilesystemCreateDirectoryError,
+  type FilesystemCreateDirectoryInput,
+} from "@t3tools/contracts";
 import type {
   FilesystemEntryMetadata,
   FilesystemGetMetadataInput,
@@ -154,6 +160,10 @@ export type WorkspaceFileSystemError = typeof WorkspaceFileSystemError.Type;
 export class WorkspaceFileSystem extends Context.Service<
   WorkspaceFileSystem,
   {
+    readonly mutateEntry: (input: FilesystemMutation) => Effect.Effect<FilesystemMutationResult>;
+    readonly createDirectory: (
+      input: FilesystemCreateDirectoryInput,
+    ) => Effect.Effect<string, FilesystemCreateDirectoryError>;
     readonly getMetadata: (
       input: FilesystemGetMetadataInput,
     ) => Effect.Effect<FilesystemGetMetadataResult>;
@@ -264,6 +274,23 @@ export const make = Effect.gen(function* () {
       byteLength: Number(stat.value.size),
       ...(mimeType === undefined ? {} : { mimeType }),
     } satisfies FilesystemEntryMetadata;
+  });
+
+  const createDirectory = Effect.fn("WorkspaceFileSystem.createDirectory")(function* (
+    input: FilesystemCreateDirectoryInput,
+  ) {
+    const directory = expandHomePath(input.path, yield* HostProcess.HomeDirectory);
+    const error = new FilesystemCreateDirectoryError({ path: input.path });
+    if (
+      !path.isAbsolute(directory) ||
+      isNetworkPath(directory) ||
+      (yield* isServerInternalPath(path.resolve(directory)))
+    ) {
+      return yield* error;
+    }
+    return yield* workspacePaths
+      .normalizeWorkspaceRoot(directory, { createIfMissing: true })
+      .pipe(Effect.mapError(() => error));
   });
 
   const getMetadata: WorkspaceFileSystem["Service"]["getMetadata"] = Effect.fn(
@@ -669,7 +696,38 @@ export const make = Effect.gen(function* () {
         resolvedPath: realTargetPath,
       });
     }
-    return { relativePath: target.relativePath, realTargetPath };
+    return { relativePath: target.relativePath, realTargetPath, requested: namedTargetPath };
+  });
+
+  const resolveDirectEntry = Effect.fn("WorkspaceFileSystem.resolveDirectEntry")(function* (
+    cwd: string,
+    relativePath: string,
+    destination = false,
+  ) {
+    const invalid = new WorkspaceFilePathEscapeError({
+      workspaceRoot: cwd,
+      relativePath,
+      resolvedWorkspaceRoot: cwd,
+      resolvedPath: path.join(cwd, relativePath),
+    });
+    if (
+      !path.isAbsolute(cwd) ||
+      isNetworkPath(cwd) ||
+      path.dirname(path.resolve(cwd)) === path.resolve(cwd) ||
+      relativePath
+        .split("/")
+        .some((part) => !part || part === "." || part === ".." || /[\\:\0]/u.test(part))
+    )
+      return yield* invalid;
+    const target = yield* resolveWriteTarget({ cwd, relativePath, contents: "" });
+    const { requested, realTargetPath } = target;
+    if (
+      (realTargetPath !== requested &&
+        !(destination && realTargetPath.toLowerCase() === requested.toLowerCase())) ||
+      (yield* isServerInternalPath(realTargetPath))
+    )
+      return yield* invalid;
+    return target;
   });
 
   const writeTarget = Effect.fn("WorkspaceFileSystem.writeTarget")(function* (
@@ -677,6 +735,25 @@ export const make = Effect.gen(function* () {
     target: { readonly relativePath: string; readonly realTargetPath: string },
   ) {
     const realTargetPath = target.realTargetPath;
+    if (input.notebook) {
+      const invalid = new WorkspaceFilePathEscapeError({
+        workspaceRoot: input.cwd,
+        relativePath: input.relativePath,
+        resolvedWorkspaceRoot: input.cwd,
+        resolvedPath: realTargetPath,
+      });
+      const safe = yield* Effect.tryPromise({
+        try: async () => {
+          const stat = await NodeFSP.lstat(realTargetPath).catch((error: NodeJS.ErrnoException) => {
+            if (error.code === "ENOENT") return null;
+            throw error;
+          });
+          return !stat || (stat.isFile() && stat.nlink === 1);
+        },
+        catch: () => invalid,
+      });
+      if (!safe) return yield* invalid;
+    }
     const replacesFile = yield* fileSystem
       .exists(realTargetPath)
       .pipe(Effect.orElseSucceed(() => false));
@@ -749,7 +826,7 @@ export const make = Effect.gen(function* () {
     // Editor autosave overwrites existing files, which leaves the indexed paths unchanged, and
     // fff's watcher applies the new contents on its own. A forced rescan re-walks the whole
     // workspace, and the save would wait for it.
-    if (!replacesFile) {
+    if (!replacesFile && !input.notebook) {
       yield* workspaceEntries.refresh(input.cwd);
     }
     return { relativePath: target.relativePath };
@@ -760,8 +837,10 @@ export const make = Effect.gen(function* () {
   const writeFile: WorkspaceFileSystem["Service"]["writeFile"] = Effect.fn(
     "WorkspaceFileSystem.writeFile",
   )(function* (input) {
-    yield* knownWorkspaces.assertContains(input.cwd);
-    const target = yield* resolveWriteTarget(input);
+    if (!input.notebook) yield* knownWorkspaces.assertContains(input.cwd);
+    const target = input.notebook
+      ? yield* resolveDirectEntry(input.cwd, input.relativePath)
+      : yield* resolveWriteTarget(input);
     const save = writeLocks.withLock(target.realTargetPath, writeTarget(input, target));
     // Runs detached, so a client that disconnects does not wait for a disk that hangs. Until the
     // write starts, its interrupt still stops the save.
@@ -776,7 +855,90 @@ export const make = Effect.gen(function* () {
     );
   });
 
-  return WorkspaceFileSystem.of({ getMetadata, readFile, writeFile });
+  const mutateEntry = Effect.fn("WorkspaceFileSystem.mutateEntry")(
+    function* (input: FilesystemMutation) {
+      const { cwd, relativePath, action, notebook } = input;
+      if (!notebook) yield* knownWorkspaces.assertContains(cwd);
+      const target = yield* resolveDirectEntry(cwd, relativePath);
+      const source = target.realTargetPath;
+      const dest =
+        action.kind === "rename"
+          ? yield* resolveDirectEntry(
+              cwd,
+              relativePath.slice(0, relativePath.lastIndexOf("/") + 1) + action.name,
+              true,
+            )
+          : null;
+      const operation = Effect.tryPromise({
+        try: async (): Promise<FilesystemMutationResult> => {
+          if (action.kind === "createFolder") await NodeFSP.mkdir(source);
+          else if (action.kind === "createFile")
+            await NodeFSP.writeFile(source, "", { flag: "wx" });
+          else {
+            const info = await NodeFSP.lstat(source);
+            if (!info.isFile() && !info.isDirectory()) return "failed";
+            if (dest) {
+              const to = dest.requested;
+              const existing = await NodeFSP.lstat(to).catch((err: NodeJS.ErrnoException) => {
+                if (err.code === "ENOENT") return null;
+                throw err;
+              });
+              if (existing) {
+                if (
+                  source === to ||
+                  source.toLowerCase() !== to.toLowerCase() ||
+                  existing.dev !== info.dev ||
+                  existing.ino !== info.ino ||
+                  (!info.isDirectory() && info.nlink !== 1)
+                )
+                  return "exists";
+                await NodeFSP.rename(source, to);
+              } else if (info.isDirectory()) await NodeFSP.rename(source, to);
+              else {
+                try {
+                  await NodeFSP.link(source, to);
+                } catch (error) {
+                  if (
+                    !["EPERM", "ENOTSUP", "EOPNOTSUPP", "EXDEV"].includes(
+                      (error as NodeJS.ErrnoException).code ?? "",
+                    )
+                  )
+                    throw error;
+                  await NodeFSP.copyFile(source, to, NodeFS.constants.COPYFILE_EXCL);
+                }
+                try {
+                  await NodeFSP.unlink(source);
+                } catch (error) {
+                  await NodeFSP.unlink(to);
+                  throw error;
+                }
+              }
+            } else if (info.isDirectory()) await NodeFSP.rmdir(source);
+            else await NodeFSP.unlink(source);
+          }
+          return "ok";
+        },
+        catch: (cause): FilesystemMutationResult => {
+          const code = (cause as NodeJS.ErrnoException).code;
+          return code === "EEXIST" ? "exists" : code === "ENOTEMPTY" ? "not_empty" : "failed";
+        },
+      }).pipe(
+        Effect.uninterruptible,
+        Effect.catch((result) => Effect.succeed(result)),
+      );
+      const [first, second] =
+        dest && dest.realTargetPath !== source ? [source, dest.realTargetPath].sort() : [source];
+      const result = yield* writeLocks.withLock(
+        first!,
+        second ? writeLocks.withLock(second, operation) : operation,
+      );
+      if (result === "ok" && !notebook) yield* workspaceEntries.refresh(cwd);
+      return result;
+    },
+    Effect.orElseSucceed(() => "failed" as const),
+  );
+
+  return WorkspaceFileSystem.of({ mutateEntry, createDirectory, getMetadata, readFile, writeFile });
 });
 
 export const layer = Layer.effect(WorkspaceFileSystem, make);

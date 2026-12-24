@@ -69,6 +69,66 @@ const writeTextFile = Effect.fn("writeTextFile")(function* (
 });
 
 it.layer(layerTest, { excludeTestServices: true })("WorkspaceFileSystemLive", (it) => {
+  it.effect(
+    "manages notebook entries without replacing unrelated files or losing external edits",
+    () =>
+      Effect.gen(function* () {
+        const service = yield* WorkspaceFileSystem.WorkspaceFileSystem;
+        const cwd = yield* makeTempDir;
+        const folder = { cwd, relativePath: "notes", notebook: true };
+        const file = { ...folder, relativePath: "notes/test.md" };
+        const createFile = { kind: "createFile" } as const;
+        const remove = { kind: "delete" } as const;
+        expect(yield* service.mutateEntry({ ...folder, action: { kind: "createFolder" } })).toBe(
+          "ok",
+        );
+        expect(yield* service.mutateEntry({ ...file, action: createFile })).toBe("ok");
+        const write = {
+          cwd,
+          relativePath: file.relativePath,
+          notebook: true,
+          contents: "# Notes",
+        };
+        yield* service.writeFile({ ...write, ifRevisions: [fileContentRevision("")] });
+        expect(yield* service.mutateEntry({ ...file, action: createFile })).toBe("exists");
+        const stale = { ...write, contents: "old", ifRevisions: [fileContentRevision("")] };
+        expect((yield* Effect.flip(service.writeFile(stale)))._tag).toBe(
+          "WorkspaceFileChangedError",
+        );
+        expect(yield* service.mutateEntry({ ...file, action: remove })).toBe("ok");
+        expect((yield* Effect.flip(service.writeFile(stale)))._tag).toBe(
+          "WorkspaceFileChangedError",
+        );
+        yield* service.writeFile(write);
+        expect(
+          yield* service.mutateEntry({ ...file, action: { kind: "rename", name: "Test.md" } }),
+        ).toBe("ok");
+        expect(
+          yield* service.mutateEntry({
+            ...file,
+            relativePath: "notes/Test.md",
+            action: { kind: "rename", name: "test.md" },
+          }),
+        ).toBe("ok");
+        expect(yield* service.mutateEntry({ ...folder, action: remove })).toBe("not_empty");
+        yield* writeTextFile(cwd, "notes/taken.md", "keep");
+        expect(
+          yield* service.mutateEntry({ ...file, action: { kind: "rename", name: "taken.md" } }),
+        ).toBe("exists");
+        expect(
+          yield* service.mutateEntry({ ...file, action: { kind: "rename", name: "new.md" } }),
+        ).toBe("ok");
+        const renamed = { ...file, relativePath: "notes/new.md" };
+        expect((yield* service.readFile(renamed)).contents).toBe("# Notes");
+        expect(yield* service.mutateEntry({ ...renamed, action: remove })).toBe("ok");
+        for (const relativePath of ["../outside", ".git/config", "notes/../escape"]) {
+          expect(yield* service.mutateEntry({ ...file, relativePath, action: createFile })).toBe(
+            "failed",
+          );
+        }
+      }),
+  );
+
   describe("getMetadata", () => {
     it.effect(
       "reports actual kinds for extensionless files, dotfiles, and dotted directories",
@@ -675,6 +735,17 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceFileSystemLive", (i
           const outsideDir = yield* makeTempDir;
           yield* writeTextFile(outsideDir, "existing.md", "outside\n");
           yield* fileSystem.symlink(outsideDir, path.join(cwd, "linked-dir"));
+          const nested = { cwd, relativePath: "linked-dir/existing.md", notebook: true };
+          expect(
+            (yield* Effect.flip(workspaceFileSystem.writeFile({ ...nested, contents: "edit" })))
+              ._tag,
+          ).toBe("WorkspaceFilePathEscapeError");
+          expect(
+            yield* workspaceFileSystem.mutateEntry({ ...nested, action: { kind: "delete" } }),
+          ).toBe("failed");
+          expect(yield* fileSystem.readFileString(path.join(outsideDir, "existing.md"))).toBe(
+            "outside\n",
+          );
           yield* fileSystem.symlink(
             path.join(outsideDir, "existing.md"),
             path.join(cwd, "linked-file.md"),

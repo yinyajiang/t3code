@@ -22,6 +22,8 @@ import {
   clearProjectFileQueryData,
   confirmProjectFileQueryData,
   getOptimisticProjectFileQueryData,
+  draftNotebookRoot,
+  hasUnsavedEntry,
   getUnsavedProjectFile,
   resolveProjectFileQueryData,
   setProjectFileQueryData,
@@ -45,6 +47,19 @@ describe("project files queries", () => {
     vi.unstubAllGlobals();
   });
 
+  it("guards closed drafts by workspace and retains the original notebook root", () => {
+    vi.stubGlobal("window", {});
+    setProjectFileQueryData(environmentId, "/repo", "src/file.ts", "new", "old");
+    expect(hasUnsavedEntry(environmentId, "/repo", "src")).toBe(true);
+    expect(hasUnsavedEntry(environmentId, "/other", "src")).toBe(false);
+    clearProjectFileQueryData(environmentId, "/repo", "src/file.ts");
+    expect(hasUnsavedEntry(environmentId, "/repo", "src")).toBe(false);
+    const file = "/notes/sub/a.md";
+    setProjectFileQueryData(environmentId, "/repo", file, "new", "old", "/notes");
+    expect(hasUnsavedEntry(environmentId, "/other", "/notes/sub")).toBe(true);
+    expect(draftNotebookRoot(environmentId, "/other", file)).toBe("/notes");
+    clearProjectFileQueryData(environmentId, "/repo", file);
+  });
   it("keeps the latest optimistic draft when an older write finishes", () => {
     vi.stubGlobal("window", {});
     const initial = {
