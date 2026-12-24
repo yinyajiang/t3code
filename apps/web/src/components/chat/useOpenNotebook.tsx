@@ -5,12 +5,12 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import {
-  AuthTerminalOperateScope,
   AuthFilesystemReadScope,
   AuthFilesystemWriteScope,
-  FilesystemBrowseError,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+  AuthTerminalOperateScope,
+} from "@t3tools/contracts/auth";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { FilesystemBrowseError } from "@t3tools/contracts/filesystem";
 
 import * as Schema from "effect/Schema";
 import { useGT } from "gt-react";

@@ -1,5 +1,5 @@
 import { CLI_RELEASES_PAGE_URL, RELEASE_REPOSITORY } from "@t3tools/shared/cliRelease";
-import type { DesktopBridge, DesktopUpdateState } from "@t3tools/contracts";
+import type { DesktopBridge, DesktopUpdateState } from "@t3tools/contracts/ipc";
 
 const FALLBACK_TRIAGE_COMMAND = "npx t3 triage";
 const DOWNLOAD_URL = CLI_RELEASES_PAGE_URL;

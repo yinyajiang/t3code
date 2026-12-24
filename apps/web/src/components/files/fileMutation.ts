@@ -1,12 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
 import { notebookRootPath } from "@t3tools/client-runtime/project-entry-path";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import {
-  AuthTerminalOperateScope,
-  type EnvironmentId,
-  type FilesystemMutation,
-  type FilesystemMutationResult,
-} from "@t3tools/contracts";
+import { AuthTerminalOperateScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { FilesystemMutation, FilesystemMutationResult } from "@t3tools/contracts/filesystem";
 import { useNotebookDirectory } from "~/hooks/useNotebookDirectory";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { filesystemEnvironment } from "~/state/filesystem";

@@ -2,7 +2,8 @@ import { workspaceRelativeFilePath } from "@t3tools/shared/path";
 import { useGT } from "gt-react";
 import { FilePlus2Icon, FolderPlusIcon, PencilIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
-import type { EnvironmentId, FilesystemMutation } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { FilesystemMutation } from "@t3tools/contracts/filesystem";
 import {
   AlertDialog,
   AlertDialogClose,
