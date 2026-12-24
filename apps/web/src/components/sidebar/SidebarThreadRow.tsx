@@ -1,4 +1,5 @@
 import { formatModelSlugName } from "@t3tools/shared/model";
+import { useIsClientHostEnvironment } from "~/state/clientHostEnvironment";
 import { useSharedThreadPullRequestBadge } from "~/state/pullRequests";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { asLaunchingThread } from "@t3tools/client-runtime/state/thread-inbox";
@@ -1549,11 +1550,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     <SidebarThreadHostPressureIcon environmentId={thread.environmentId} threadId={thread.id} />
   );
 
+  const isClientHost = useIsClientHostEnvironment(thread.environmentId);
   const environmentIcon = (
     <EnvironmentMachineIcon
       aria-hidden
       kind={props.environmentMachine}
-      className="size-3.5 shrink-0 text-icon-muted"
+      className={cn("size-3.5 shrink-0", isClientHost ? "text-icon-muted" : "text-info-foreground")}
     />
   );
   // Components are created here rather than in itemNode, where the compiler cannot cache them:
