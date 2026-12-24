@@ -20,11 +20,11 @@ function unsupportedLookup(config: ServerConfig | null): ServerNpmReleaseError |
       reason: msg("Connect to this server to check releases."),
     });
   }
-  return config.environment.capabilities.npmReleaseLookup === true
+  return config.environment.capabilities.githubReleaseLookup === true
     ? null
     : new ServerNpmReleaseError({
         reason: msg(
-          "This server does not support registry lookups. Update it before switching tracks.",
+          "This server does not support release lookups. Update it before switching tracks.",
         ),
       });
 }
@@ -35,12 +35,8 @@ export function npmReleaseFailureMessage(
 ): string {
   const error = Option.getOrUndefined(Cause.findErrorOption(cause));
   return isServerNpmReleaseError(error)
-    ? new ServerNpmReleaseError({ reason: resolve(error.reason) }).message
-    : resolve(
-        msg(
-          "Could not check this environment's npm registry. Check the connection and registry settings.",
-        ),
-      );
+    ? resolve(error.reason)
+    : resolve(msg("Could not check GitHub releases. Check the connection."));
 }
 
 export const npmReleaseAtom = Atom.family((spec: string) =>

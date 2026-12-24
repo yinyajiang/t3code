@@ -10,6 +10,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
+import sharp from "sharp";
 import { Command, Flag } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
@@ -41,7 +42,7 @@ const decodeIconComposerVersion = Schema.decodeUnknownEffect(
   Schema.fromJsonString(IconComposerVersion),
 );
 
-type IconPlatform = "iOS";
+type IconPlatform = "iOS" | "macOS";
 
 interface VariantOutputs {
   readonly ios: string;
@@ -189,7 +190,7 @@ export class IconExportEncodingError extends Schema.TaggedError<IconExportEncodi
   },
 ) {
   override get message(): string {
-    return `Failed to encode ICO renditions for the ${this.variant} icon.`;
+    return `Failed to encode renditions for the ${this.variant} icon.`;
   }
 }
 
@@ -586,6 +587,16 @@ const renderVariant = Effect.fn("iconExport.renderVariant")(function* (
   });
 
   const ios = yield* render("iOS", 1024);
+  // Icon Composer fills the canvas. Dock icons reserve a 100px margin on each side at 1024px.
+  const tile = yield* render("macOS", 824);
+  const macos = yield* Effect.tryPromise({
+    try: () =>
+      sharp(tile)
+        .extend({ top: 100, right: 100, bottom: 100, left: 100, background: "#00000000" })
+        .png()
+        .toBuffer(),
+    catch: (cause) => new IconExportEncodingError({ variant: variant.label, cause }),
+  });
   const icoRenditions = yield* Effect.forEach(
     WINDOWS_ICON_SIZES,
     (size) => render("iOS", size).pipe(Effect.map((contents) => ({ size, contents }))),
@@ -598,6 +609,7 @@ const renderVariant = Effect.fn("iconExport.renderVariant")(function* (
 
   return new Map<string, Buffer>([
     [variant.outputs.ios, ios],
+    [variant.outputs.macos, macos],
     [variant.outputs.universal, ios],
     [variant.outputs.appleTouch, yield* render("iOS", 180)],
     [variant.outputs.webIcon192, yield* render("iOS", 192)],
