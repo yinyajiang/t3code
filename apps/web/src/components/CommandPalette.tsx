@@ -1502,7 +1502,16 @@ function OpenCommandPaletteDialog(props: {
         : option.environmentId
       : option.status,
     disabled: !option.isConnected,
-    icon: <EnvironmentMachineIcon kind={option.machine} className={ITEM_ICON_CLASS} />,
+    icon: (
+      <EnvironmentMachineIcon
+        kind={option.machine}
+        className={cn(
+          ITEM_ICON_CLASS,
+          projectEnvironmentLocationById.get(option.environmentId)?.kind === "remote" &&
+            "text-info-foreground",
+        )}
+      />
+    ),
     pin: {
       name: option.label,
       pinned: option.pinned === true,

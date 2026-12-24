@@ -57,6 +57,7 @@ import {
   buildHomeProjectScopes,
   homeProjectDisplayNamesByKey,
   homeProjectIconFallbacksByKey,
+  projectFolderMachine,
   resolveHomeProjectFilterScope,
   resolveProjectFolderNewThreadProject,
   sortHomeProjectScopes,
@@ -230,6 +231,7 @@ type Rows = {
     readonly jumpHint: string | undefined;
   };
   projectFolder: {
+    readonly machineIcon: string | null;
     readonly scope: HomeProjectScope;
     readonly collapsed: boolean;
     readonly hiddenCount: number;
@@ -417,6 +419,7 @@ const rowContent: NonNullable<ListDataSourceConfig<Rows>["isContentEqualByType"]
     left.data.sidebarPane === right.data.sidebarPane &&
     sameProjects(left.data.projectIconFallbacks, right.data.projectIconFallbacks),
   projectFolder: (left, right) =>
+    left.data.machineIcon === right.data.machineIcon &&
     left.data.scope.key === right.data.scope.key &&
     left.data.scope.title === right.data.scope.title &&
     left.data.scope.representative === right.data.scope.representative &&
@@ -1534,11 +1537,16 @@ function ChatsContent() {
           preferredProjectRef: preferredFolderProjectRef,
           canOperate: (environmentId) => operateScopes.get(environmentId)?.canOperate ?? false,
         });
+        const machine = projectFolderMachine(
+          scope,
+          environmentCount > 1 ? machineByEnvironmentId : null,
+        );
         listRows.push({
           type: "projectFolder",
           key: entry.key,
           data: {
             scope,
+            machineIcon: machine ? ENVIRONMENT_MACHINE_SYMBOLS[machine] : null,
             collapsed: entry.collapsed,
             hiddenCount: entry.hiddenCount,
             dot: entry.dot,

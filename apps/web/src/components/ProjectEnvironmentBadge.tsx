@@ -33,7 +33,7 @@ export function ProjectEnvironmentBadge(props: {
         <span
           role="img"
           aria-label={description}
-          className="inline-flex shrink-0 items-center text-muted-foreground"
+          className="inline-flex shrink-0 items-center text-info-foreground"
         />
       }
       label={description}

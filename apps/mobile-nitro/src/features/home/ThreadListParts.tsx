@@ -371,6 +371,7 @@ export function ThreadGroupHeader(props: {
 }
 
 export function ProjectFolderHeader(props: {
+  readonly machineIcon: string | null;
   readonly scope: HomeProjectScope;
   readonly collapsed: boolean;
   readonly hiddenCount: number;
@@ -436,6 +437,7 @@ export function ProjectFolderHeader(props: {
             {String(props.hiddenCount)}
           </Text>
         ) : null}
+        {props.machineIcon ? <Icon name={props.machineIcon} size={14} color={mutedColor} /> : null}
       </Pressable>
       {props.onNewThread === undefined ? null : (
         <Pressable

@@ -97,7 +97,10 @@ import type {
   ThreadListProjectFolderMoreListItem,
   ThreadListVariant,
 } from "@t3tools/client-runtime/state/thread-list";
-import type { HomeProjectScope } from "../home/homeThreadList";
+import {
+  projectFolderMachine,
+  type HomeProjectScope,
+} from "@t3tools/client-runtime/state/home-project-scopes";
 import {
   ProviderIcon,
   ProviderInstanceIcon,
@@ -596,6 +599,7 @@ const FOLDER_DOT_CLASS_NAME: Record<ProjectFolderDot, string> = {
 };
 
 const ThreadListProjectFolderHeader = memo(function ThreadListProjectFolderHeader(props: {
+  readonly machine: EnvironmentMachineKind | null;
   readonly scope: HomeProjectScope;
   readonly collapsed: boolean;
   readonly hiddenCount: number;
@@ -658,6 +662,9 @@ const ThreadListProjectFolderHeader = memo(function ThreadListProjectFolderHeade
           <Text className={cn("shrink-0 text-xs tabular-nums", mutedText)}>
             {props.hiddenCount}
           </Text>
+        ) : null}
+        {props.machine ? (
+          <EnvironmentMachineSymbol kind={props.machine} size={14} tintColorClassName={mutedTint} />
         ) : null}
       </Pressable>
       {targetProject && onNewThreadInProject ? (
@@ -1075,6 +1082,7 @@ const ThreadListProjectFolderMoreRow = memo(function ThreadListProjectFolderMore
 });
 
 export function renderThreadListProjectFolderRow(input: {
+  readonly machineByEnvironmentId: ReadonlyMap<EnvironmentId, EnvironmentMachineKind> | null;
   readonly item: ThreadListProjectFolderListItem | ThreadListProjectFolderMoreListItem;
   readonly scopeByKey: ReadonlyMap<string, HomeProjectScope>;
   readonly resolveNewThreadProject: (scope: HomeProjectScope) => EnvironmentProject | undefined;
@@ -1098,6 +1106,7 @@ export function renderThreadListProjectFolderRow(input: {
   const targetProject = input.resolveNewThreadProject(scope);
   return (
     <ThreadListProjectFolderHeader
+      machine={projectFolderMachine(scope, input.machineByEnvironmentId)}
       scope={scope}
       collapsed={input.item.collapsed}
       hiddenCount={input.item.hiddenCount}

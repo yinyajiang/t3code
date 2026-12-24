@@ -16,6 +16,7 @@ import {
 } from "./CommandPalette.logic";
 import { EnvironmentMachineIcon } from "./EnvironmentMachineIcon";
 import { ProjectFavicon } from "./ProjectFavicon";
+import { cn } from "~/lib/utils";
 import { COMMAND_PALETTE_META_ICON_CLASS, CommandPaletteMetaDot } from "./ThreadCommandSubtitle";
 import { textDirection } from "~/textDirection";
 
@@ -156,7 +157,7 @@ function ProjectLocationDescription(props: {
           <EnvironmentMachineIcon
             aria-hidden
             kind={location.machine}
-            className={COMMAND_PALETTE_META_ICON_CLASS}
+            className={cn(COMMAND_PALETTE_META_ICON_CLASS, "text-info-foreground")}
           />
         ) : null}
         <span className="truncate" dir={textDirection(location.label)}>

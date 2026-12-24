@@ -6,6 +6,7 @@ import type { ClientSettings } from "@t3tools/contracts/settings";
 import * as Atom from "effect/reactivity/Atom";
 import { useGT, useMessages } from "gt-react";
 
+import { clientHostEnvironmentAtom } from "../state/clientHostEnvironment";
 import { isDesktopLocalConnectionTarget } from "../connection/desktopLocal";
 import { useClientSettings } from "../hooks/useSettings";
 import {
@@ -59,7 +60,9 @@ const environmentLocationSourcesAtom = Atom.make((get) =>
         environmentId,
         label: presentation.entry.target.label,
         isPrimary,
-        isLocal: isPrimary || isDesktopLocalConnectionTarget(presentation.entry.target),
+        isLocal:
+          get(clientHostEnvironmentAtom(environmentId)) ||
+          isDesktopLocalConnectionTarget(presentation.entry.target),
         machine: resolveEnvironmentMachineKind(presentation.serverConfig),
       };
     },
@@ -85,11 +88,12 @@ export function useEnvironmentLookups() {
           source.environmentId,
           {
             kind: source.isLocal ? "local" : "remote",
-            label: source.isPrimary
-              ? gt({ context: "machine location" })`Local`
-              : source.isLocal
-                ? gt`${{ label: source.label }} (Local)`
-                : source.label,
+            label:
+              source.isPrimary && source.isLocal
+                ? gt({ context: "machine location" })`Local`
+                : source.isLocal
+                  ? gt`${{ label: source.label }} (Local)`
+                  : source.label,
             machine: source.machine,
           },
         ] as const,

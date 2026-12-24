@@ -1,5 +1,5 @@
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
-import type { ScopedProjectRef } from "@t3tools/contracts/environment";
+import type { EnvironmentMachineKind, ScopedProjectRef } from "@t3tools/contracts/environment";
 import type {
   SidebarProjectGroupingMode,
   SidebarProjectSortOrder,
@@ -29,6 +29,16 @@ export interface HomeProjectScope {
   readonly projectRefs: ReadonlyArray<ScopedProjectRef>;
   readonly pinned: boolean;
   readonly archived: boolean;
+}
+
+export function projectFolderMachine(
+  scope: HomeProjectScope,
+  machines: ReadonlyMap<EnvironmentId, EnvironmentMachineKind> | null,
+): EnvironmentMachineKind | null {
+  const { environmentId } = scope.representative;
+  if (!machines || scope.projects.some((project) => project.environmentId !== environmentId))
+    return null;
+  return machines.get(environmentId) ?? "server";
 }
 
 const projectKey = (environmentId: EnvironmentId, projectId: ProjectId) =>

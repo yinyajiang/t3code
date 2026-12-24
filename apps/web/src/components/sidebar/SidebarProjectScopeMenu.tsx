@@ -22,6 +22,7 @@ import type { SidebarProjectSnapshot } from "~/sidebarProjectGrouping";
 import { textDirection } from "~/textDirection";
 import { SidebarEnvironmentFilter } from "./SidebarEnvironmentFilter";
 import { ProjectRowActions } from "../ProjectComboboxRow";
+import { useClientHostEnvironmentId } from "~/state/clientHostEnvironment";
 import { ProjectEnvironmentBadge } from "../ProjectEnvironmentBadge";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { isProjectPinShortcut, ProjectPinButton } from "../ProjectPinButton";
@@ -104,6 +105,7 @@ export function SidebarProjectScopeMenu({
   onOpenAddProject,
 }: SidebarProjectScopeMenuProps) {
   const gt = useGT();
+  const clientHostId = useClientHostEnvironmentId();
   const selected = environments.filter(
     (environment) => !excludedEnvironmentIds.has(environment.environmentId),
   );
@@ -433,7 +435,7 @@ export function SidebarProjectScopeMenu({
                   )}
                 </ProjectScopeRowIcon>
                 <span
-                  className="min-w-0 truncate text-sm"
+                  className="min-w-0 flex-1 truncate text-sm"
                   dir={project ? textDirection(label) : undefined}
                 >
                   {label}
@@ -441,7 +443,7 @@ export function SidebarProjectScopeMenu({
                 {project && showProjectEnvironments ? (
                   <ProjectEnvironmentBadge
                     group={project}
-                    primaryEnvironmentId={primaryEnvironmentId}
+                    primaryEnvironmentId={clientHostId}
                     machineByEnvironmentId={environmentMachineById}
                   />
                 ) : null}

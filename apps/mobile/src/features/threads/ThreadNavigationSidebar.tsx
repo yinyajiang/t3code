@@ -719,6 +719,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
       case "list-project-folder":
       case "list-project-folder-more":
         return renderThreadListProjectFolderRow({
+          machineByEnvironmentId: environmentLabelsById.size > 1 ? machineByEnvironmentId : null,
           item,
           scopeByKey: folderScopeByKey,
           resolveNewThreadProject: (scope) =>

@@ -6,6 +6,9 @@ import { ChevronDownIcon, PinIcon, PlusIcon } from "lucide-react";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { memo, useState } from "react";
 
+import { useClientHostEnvironmentId } from "~/state/clientHostEnvironment";
+import { useEnvironmentMachines } from "~/state/environments";
+import { ProjectEnvironmentBadge } from "../ProjectEnvironmentBadge";
 import { observeResize } from "~/lib/observeResize";
 import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
@@ -65,6 +68,11 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
   const gt = useGT();
   const m = useMessages();
   const { group, collapsed, hiddenThreads } = props;
+  const localEnvironmentId = useClientHostEnvironmentId();
+  const machines = useEnvironmentMachines();
+  const hasRemote = group.memberProjects.some(
+    (member) => member.environmentId !== localEnvironmentId,
+  );
   const [dragOver, setDragOver] = useState(false);
   const [cutOffName, setCutOffName] = useState<string | null>(null);
   const canDrop =
@@ -189,6 +197,13 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
             </span>
           ) : null}
         </span>
+        {hasRemote ? (
+          <ProjectEnvironmentBadge
+            group={group}
+            primaryEnvironmentId={localEnvironmentId}
+            machineByEnvironmentId={machines}
+          />
+        ) : null}
         <ChevronDownIcon
           aria-hidden
           className={cn(
@@ -197,8 +212,13 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
           )}
         />
       </button>
-      {/* Sits over the count, which hides on hover or focus, and left of the chevron. */}
-      <span className="absolute inset-y-0 right-6 flex items-center opacity-0 focus-within:opacity-100 group-hover/project-folder:opacity-100 pointer-coarse:opacity-100">
+      {/* The machine icon and its gap occupy 1.5rem between the count and chevron. */}
+      <span
+        className={cn(
+          "absolute inset-y-0 flex items-center opacity-0 focus-within:opacity-100 group-hover/project-folder:opacity-100 pointer-coarse:opacity-100",
+          hasRemote ? "right-12" : "right-6",
+        )}
+      >
         <SharedTooltipTrigger
           render={
             <Button

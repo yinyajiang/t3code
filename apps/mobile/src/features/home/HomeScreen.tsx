@@ -748,6 +748,7 @@ export function HomeScreen(props: HomeScreenProps) {
     }
     if (item.type === "list-project-folder" || item.type === "list-project-folder-more") {
       return renderThreadListProjectFolderRow({
+        machineByEnvironmentId: environmentLabelsById.size > 1 ? machineByEnvironmentId : null,
         item,
         scopeByKey: folderScopeByKey,
         resolveNewThreadProject: (scope) =>

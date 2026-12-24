@@ -4,7 +4,7 @@ import { useAtomValue } from "@effect/atom-react";
 import * as Atom from "effect/reactivity/Atom";
 import { isLoopbackHostname } from "../environments/primary/target";
 import { environmentPresentations } from "./presentation";
-import { hostEnvironmentIdAtom } from "./primaryEnvironment";
+import { hostEnvironmentIdAtom, localEnvironmentIdAtom } from "./primaryEnvironment";
 
 export function isClientHostEnvironment(
   environmentId: EnvironmentId,
@@ -33,6 +33,11 @@ export const clientHostEnvironmentAtom = Atom.family((environmentId: Environment
     );
   }),
 );
+
+export function useClientHostEnvironmentId(): EnvironmentId | null {
+  const candidate = useAtomValue(localEnvironmentIdAtom);
+  return useIsClientHostEnvironment(candidate) ? candidate : null;
+}
 
 /** Whether the environment runs on the machine this client is on. */
 export function useIsClientHostEnvironment(environmentId: EnvironmentId | null): boolean {

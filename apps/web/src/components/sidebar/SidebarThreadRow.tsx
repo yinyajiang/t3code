@@ -48,6 +48,7 @@ import {
   CheckIcon,
   CircleAlertIcon,
   CircleCheckIcon,
+  CloudIcon,
   CircleDashedIcon,
   CircleDotDashedIcon,
   ClockIcon,
@@ -1556,11 +1557,14 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   );
 
   const isClientHost = useIsClientHostEnvironment(thread.environmentId);
+  const shows = (id: SidebarRowItemId) => !props.layout.hidden.some((token) => token.id === id);
+  const usesRemoteIndicator =
+    !isClientHost && !props.preview && (variant === "card" || variant === "slim");
   const environmentIcon = (
     <EnvironmentMachineIcon
       aria-hidden
       kind={props.environmentMachine}
-      className={cn("size-3.5 shrink-0", isClientHost ? "text-icon-muted" : "text-info-foreground")}
+      className="size-3.5 shrink-0 text-icon-muted"
     />
   );
   // Components are created here rather than in itemNode, where the compiler cannot cache them:
@@ -1593,6 +1597,14 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         {environmentIcon}
       </SharedTooltipTrigger>
     );
+  const remoteIndicator =
+    usesRemoteIndicator && !sortable?.isDragging && !snoozeMenuOpen ? (
+      <CloudIcon
+        role="img"
+        aria-label={gt({ context: "machine location" })`Remote`}
+        className="size-3.5 shrink-0 text-info-foreground group-any-hover/sidebar-row:hidden group-has-[button:focus-visible]/sidebar-row:hidden"
+      />
+    ) : null;
   // A worktree's own icon names its branch too, so icon only keeps it for worktree threads.
   const compactBranch = checkoutThread.worktreePath?.trim() ? (
     <ThreadWorktreeIndicator thread={checkoutThread} />
@@ -1880,7 +1892,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     titleLine,
     reservesWrappedTitle: titleWraps && !titleGrows,
   })}rem`;
-  const shows = (id: SidebarRowItemId) => !props.layout.hidden.some((token) => token.id === id);
 
   if (variant !== "card") {
     const outline = variant === "outline";
@@ -2165,7 +2176,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 {jumpHintLabel ? <JumpHintBadge label={jumpHintLabel} /> : null}
               </span>
             )}
-            {props.sweepAction !== null ? dragDestination : null}
+            {props.sweepAction !== null ? dragDestination : remoteIndicator}
           </div>
           {multiline ? metaLine : null}
         </ThreadHoverCardTrigger>
@@ -2339,7 +2350,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 {jumpHintLabel ? <JumpHintBadge label={jumpHintLabel} /> : null}
               </span>
             )}
-            {props.sweepAction !== null ? dragDestination : null}
+            {props.sweepAction !== null ? dragDestination : remoteIndicator}
           </div>
           {middleFolds ? null : (
             <div
