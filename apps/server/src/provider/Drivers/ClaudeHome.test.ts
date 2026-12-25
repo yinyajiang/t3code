@@ -2,6 +2,7 @@ import * as NodeOS from "node:os";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -69,6 +70,12 @@ it.layer(NodeServices.layer)("ClaudeHome", (it) => {
         const fileSystem = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const homePath = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-claude-home-" });
+        const loopback = {
+          NO_PROXY: "127.0.0.1,localhost,::1",
+          ...((yield* HostProcess.Platform) === "win32"
+            ? {}
+            : { no_proxy: "127.0.0.1,localhost,::1" }),
+        };
         const host = {
           CLAUDE_CODE_ENTRYPOINT: "claude-desktop",
           CLAUDECODE: "1",
@@ -86,6 +93,7 @@ it.layer(NodeServices.layer)("ClaudeHome", (it) => {
         expect(
           yield* mergeClaudeProcessEnvironment({ homePath, enabled: true }, undefined, host),
         ).toEqual({
+          ...loopback,
           CLAUDE_CODE_ENTRYPOINT: "t3-code",
           CLAUDE_CODE_MCP_APPS_HOST: "1",
           KEEP: "1",
@@ -93,6 +101,7 @@ it.layer(NodeServices.layer)("ClaudeHome", (it) => {
         expect(
           yield* mergeClaudeProcessEnvironment({ homePath, enabled: true }, instance, host),
         ).toEqual({
+          ...loopback,
           CLAUDE_CODE_ENTRYPOINT: "instance",
           CLAUDE_CODE_MCP_APPS_HOST: "1",
           CLAUDE_EFFORT: "low",

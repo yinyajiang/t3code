@@ -99,7 +99,7 @@ import {
   type ProviderInstance,
 } from "@t3tools/provider-core/server/driver";
 import {
-  mergeProviderInstanceEnvironment,
+  providerLaunchEnvironment,
   withVendorCliInstallPath,
 } from "@t3tools/provider-core/server/instanceEnvironment";
 import { DeferringFailedCheck } from "@t3tools/provider-core/server/managedProvider";
@@ -426,7 +426,7 @@ export const AntigravityDriver: ProviderDriver<
     };
     const authConfigIssue = antigravityAuthConfigIssue(auth);
     const processEnvironment = yield* withVendorCliInstallPath(
-      yield* mergeProviderInstanceEnvironment(environment),
+      yield* providerLaunchEnvironment(environment),
     );
     const hostPlatform = yield* HostProcess.Platform;
     const userHome = resolveAntigravityUserHome(

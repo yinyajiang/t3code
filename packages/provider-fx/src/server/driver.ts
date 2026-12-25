@@ -27,7 +27,7 @@ import {
   type ProviderInstance,
 } from "@t3tools/provider-core/server/driver";
 import { withInstanceIdentity } from "@t3tools/provider-core/server/instanceIdentity";
-import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
+import { providerLaunchEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import { discoverFxSkills } from "./skills.ts";
 import {
@@ -97,7 +97,7 @@ export const FxDriver: ProviderDriver<FxSettings, FxDriverEnv> = {
     const host = yield* ProviderHost.ProviderHost;
     const httpClient = yield* HttpClient.HttpClient;
     const latestVersions = yield* ProviderLatestVersions.ProviderLatestVersions;
-    const processEnv = yield* mergeProviderInstanceEnvironment(
+    const processEnv = yield* providerLaunchEnvironment(
       environment,
       yield* HostProcess.Environment,
     );

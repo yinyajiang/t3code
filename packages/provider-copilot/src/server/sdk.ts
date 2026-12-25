@@ -3,7 +3,7 @@ import {
   ProviderDriverKind,
   type ProviderInstanceEnvironment,
 } from "@t3tools/contracts/providerInstance";
-import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
+import { providerLaunchEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import { AgentScope, createScopeStopper, trackAgentProcess } from "@t3tools/shared/AgentScope";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { resolveCommandPath } from "@t3tools/shared/shell";
@@ -342,7 +342,7 @@ export const copilotInstanceEnvironment = Effect.fn("CopilotSdk.instanceEnvironm
   const baseEnv = Object.fromEntries(
     Object.entries(yield* HostProcess.Environment).filter(([name]) => !GITHUB_TOKEN.test(name)),
   );
-  return yield* mergeProviderInstanceEnvironment(environment, baseEnv);
+  return yield* providerLaunchEnvironment(environment, baseEnv);
 });
 
 function runtimeEnvironment(environment: NodeJS.ProcessEnv): Record<string, string> {

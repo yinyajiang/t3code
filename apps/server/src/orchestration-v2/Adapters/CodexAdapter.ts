@@ -192,7 +192,7 @@ import {
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
 import { resolveCodexLaunchArgs } from "../../provider/codexLaunchArgs.ts";
 import {
-  mergeProviderInstanceEnvironment,
+  providerLaunchEnvironment,
   withVendorCliInstallPath,
 } from "@t3tools/provider-core/server/instanceEnvironment";
 import * as McpProviderSession from "@t3tools/provider-core/server/mcpSession";
@@ -2552,7 +2552,7 @@ export const createCodexAdapter = Effect.fn("CodexAdapter.createCodexAdapter")(f
 
   const mergedEnvironment = withCodexSqliteHome(
     homeLayout,
-    yield* mergeProviderInstanceEnvironment(environment, hostEnvironment),
+    yield* providerLaunchEnvironment(environment, hostEnvironment),
   );
   return yield* makeCodexAdapter({
     instanceId,

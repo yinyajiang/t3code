@@ -9,6 +9,7 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 
 import {
   mergeProviderInstanceEnvironment,
+  providerLaunchEnvironment,
   withVendorCliInstallPath,
 } from "./instanceEnvironment.ts";
 
@@ -184,6 +185,53 @@ describe("mergeProviderInstanceEnvironment", () => {
     }),
   );
 });
+
+it.effect("keeps local MCP requests off proxies while preserving provider exclusions", () =>
+  Effect.gen(function* () {
+    const local = yield* providerLaunchEnvironment(undefined, {});
+    expect(local.NO_PROXY).toBe("127.0.0.1,localhost,::1");
+    expect(local.no_proxy).toBe(local.NO_PROXY);
+
+    const lower = yield* providerLaunchEnvironment(undefined, {
+      no_proxy: "internal.test, localhost",
+    });
+    expect(lower.NO_PROXY).toBe("internal.test,localhost,127.0.0.1,::1");
+    expect(lower.no_proxy).toBe(lower.NO_PROXY);
+
+    const separate = yield* providerLaunchEnvironment(
+      [{ name: "NO_PROXY", value: "*", sensitive: false }],
+      { no_proxy: "internal.test" },
+    );
+    expect(separate.NO_PROXY).toBe("*");
+    expect(separate.no_proxy).toBe("internal.test,127.0.0.1,localhost,::1");
+  }).pipe(
+    Effect.provideService(HostProcess.Platform, "linux"),
+    Effect.provideService(HostProcess.HomeDirectory, "/home/ada"),
+  ),
+);
+
+it.effect("keeps one case-insensitive proxy exclusion list on Windows", () =>
+  Effect.gen(function* () {
+    const host = { No_Proxy: "corp.internal", Path: "C:\\bin" };
+    expect(yield* providerLaunchEnvironment(undefined, host)).toEqual({
+      NO_PROXY: "corp.internal,127.0.0.1,localhost,::1",
+      Path: host.Path,
+    });
+    expect(
+      yield* providerLaunchEnvironment(undefined, { no_proxy: "*", NO_PROXY: "corp.internal" }),
+    ).toEqual({ NO_PROXY: "corp.internal,127.0.0.1,localhost,::1" });
+    expect(
+      yield* providerLaunchEnvironment(
+        [{ name: "no_proxy", value: "instance.test", sensitive: false }],
+        host,
+      ),
+    ).toEqual({ NO_PROXY: "instance.test,127.0.0.1,localhost,::1", Path: host.Path });
+    expect(host.No_Proxy).toBe("corp.internal");
+  }).pipe(
+    Effect.provideService(HostProcess.Platform, "win32"),
+    Effect.provideService(HostProcess.HomeDirectory, "C:\\Users\\ada"),
+  ),
+);
 
 describe("withVendorCliInstallPath", () => {
   it.effect.each([

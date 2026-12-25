@@ -29,7 +29,7 @@ import {
   makeFxAcpRuntime,
   withFxSessionMode,
 } from "./acpSupport.ts";
-import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
+import { providerLaunchEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
 import type * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
@@ -295,7 +295,7 @@ export const makeFxAdapterDriver = (
       return yield* makeFxAdapter({
         instanceId: input.instanceId,
         settings: { ...input.config, enabled: input.enabled },
-        environment: yield* mergeProviderInstanceEnvironment(input.environment, hostEnvironment),
+        environment: yield* providerLaunchEnvironment(input.environment, hostEnvironment),
         selfInvocation,
         defaultChoice,
         nativeLogging: (threadId) =>

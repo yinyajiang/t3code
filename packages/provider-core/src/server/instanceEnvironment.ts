@@ -69,3 +69,32 @@ export const mergeProviderInstanceEnvironment = Effect.fn(function* (
   }
   return next;
 });
+
+// Some clients use the system proxy even for T3's authenticated loopback MCP endpoint.
+function withLoopbackExclusions(value: string | undefined) {
+  const entries = (value ?? "")
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+  if (entries.includes("*")) return value;
+  return [...new Set([...entries, "127.0.0.1", "localhost", "::1"])].join(",");
+}
+
+export const providerLaunchEnvironment = Effect.fnUntraced(function* (
+  environment: ProviderInstanceEnvironment | undefined,
+  baseEnv: NodeJS.ProcessEnv = process.env,
+) {
+  const env = yield* mergeProviderInstanceEnvironment(environment, baseEnv);
+  const launchEnv: NodeJS.ProcessEnv = { ...env };
+  if ((yield* HostProcess.Platform) === "win32") {
+    const keys = Object.keys(env)
+      .filter((key) => key.toUpperCase() === "NO_PROXY")
+      .sort();
+    for (const key of keys) delete launchEnv[key];
+    launchEnv.NO_PROXY = withLoopbackExclusions(keys[0] ? env[keys[0]] : undefined);
+  } else {
+    launchEnv.NO_PROXY = withLoopbackExclusions(env.NO_PROXY ?? env.no_proxy);
+    launchEnv.no_proxy = withLoopbackExclusions(env.no_proxy ?? env.NO_PROXY);
+  }
+  return launchEnv;
+});

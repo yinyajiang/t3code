@@ -6,7 +6,7 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
 import {
-  mergeProviderInstanceEnvironment,
+  providerLaunchEnvironment,
   withVendorCliInstallPath,
 } from "@t3tools/provider-core/server/instanceEnvironment";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
@@ -88,7 +88,7 @@ export const mergeClaudeProcessEnvironment = Effect.fn("mergeClaudeProcessEnviro
   // an Electron app they start (T3 Code itself, VS Code) would run as Node and exit.
   delete baseEnvironment.ELECTRON_RUN_AS_NODE;
   const environment = yield* withVendorCliInstallPath(
-    yield* mergeProviderInstanceEnvironment(instanceEnvironment, baseEnvironment),
+    yield* providerLaunchEnvironment(instanceEnvironment, baseEnvironment),
   );
   // A turned-off Claude never runs, so its settings stay unread.
   if (!config.enabled) return environment;
