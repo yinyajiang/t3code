@@ -11,6 +11,14 @@ Object.assign(process.env, repoEnv);
 process.env.EXPO_NO_TYPESCRIPT_SETUP = "1";
 
 const APP_VARIANT = resolveAppVariant(repoEnv.APP_VARIANT);
+const androidVersionCode = repoEnv.T3CODE_ANDROID_VERSION_CODE;
+if (
+  androidVersionCode !== undefined &&
+  (!/^[1-9][0-9]*$/u.test(androidVersionCode) || Number(androidVersionCode) > 2_147_483_647)
+) {
+  throw new Error("T3CODE_ANDROID_VERSION_CODE must be a positive 32-bit integer.");
+}
+
 const isIosPersonalTeamBuild = repoEnv.T3CODE_IOS_PERSONAL_TEAM === "1";
 const runtimeVersionPolicy =
   process.env.MOBILE_VERSION_POLICY ??
@@ -252,7 +260,7 @@ const config: ExpoConfig = {
   updates: {
     enabled: repoEnv.T3CODE_MOBILE_UPDATES_ENABLED !== "0",
     url: "https://u.expo.dev/d763fcb8-d37c-41ea-a773-b54a0ab4a454",
-    checkAutomatically: "ON_LOAD",
+    checkAutomatically: "NEVER",
     fallbackToCacheTimeout: 0,
   },
   ios: {
@@ -303,7 +311,8 @@ const config: ExpoConfig = {
   },
   android: {
     icon: variant.assets.appIcon,
-    package: variant.androidPackage,
+    package: repoEnv.T3CODE_ANDROID_PACKAGE ?? variant.androidPackage,
+    ...(androidVersionCode !== undefined ? { versionCode: Number(androidVersionCode) } : {}),
     ...(repoEnv.T3CODE_ANDROID_GOOGLE_SERVICES_FILE
       ? { googleServicesFile: repoEnv.T3CODE_ANDROID_GOOGLE_SERVICES_FILE }
       : {}),

@@ -1068,7 +1068,7 @@ describe("DesktopUpdates under a managed policy", () => {
     ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
   });
 
-  it.effect("updates from the administrator's feed", () => {
+  it.effect("checks the administrator's feed only on request", () => {
     const harness = makeHarness({
       // Any user can set the mock flag; it must not redirect a managed feed.
       env: { T3CODE_DESKTOP_MOCK_UPDATES: "true" },
@@ -1080,6 +1080,11 @@ describe("DesktopUpdates under a managed policy", () => {
         const updates = yield* DesktopUpdates.DesktopUpdates;
         yield* updates.configure;
         assert.equal((yield* updates.getState).status, "idle");
+        harness.emit("resume");
+        yield* TestClock.adjust("2 hours");
+        assert.equal(harness.checkCount(), 0);
+        assert.isTrue((yield* updates.check("menu")).checked);
+        assert.equal(harness.checkCount(), 1);
         assert.deepEqual(harness.feedUrls(), [
           { provider: "generic", url: "https://updates.example.com/t3code" },
         ]);

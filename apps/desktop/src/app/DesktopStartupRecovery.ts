@@ -1,5 +1,5 @@
 import type { DesktopUpdateState } from "@t3tools/contracts/ipc";
-import { CLI_RELEASES_PAGE_URL } from "@t3tools/shared/cliRelease";
+import { AUTOMATIC_APP_UPDATE_CHECKS, CLI_RELEASES_PAGE_URL } from "@t3tools/shared/cliRelease";
 import { compareSemverVersions } from "@t3tools/shared/semver";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -70,7 +70,7 @@ export function resolveStartupRecoveryOffer(
   }
   // A newer release can know a key this one refuses; an older one or the releases page cannot help.
   if (kind === "managed-policy") return { _tag: "ManagedPolicy" };
-  if (update.enabled && (update.status === "idle" || update.status === "checking")) {
+  if (update.enabled && update.status === "checking") {
     return { _tag: "Checking" };
   }
   return { _tag: "Releases" };
@@ -339,7 +339,7 @@ export const listen: Effect.Effect<
         // The backend manager already logs each failure's reason.
         yield* logWarning("primary backend failing to start");
         yield* show();
-        if (!(yield* Ref.getAndSet(checkedRef, true))) {
+        if (AUTOMATIC_APP_UPDATE_CHECKS && !(yield* Ref.getAndSet(checkedRef, true))) {
           yield* updates.check("startup-recovery").pipe(Effect.forkScoped);
         }
       }),

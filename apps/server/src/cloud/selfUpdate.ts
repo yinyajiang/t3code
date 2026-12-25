@@ -23,6 +23,7 @@ import * as Stream from "effect/Stream";
 import * as HttpClient from "effect/http/HttpClient";
 
 import {
+  AUTOMATIC_APP_UPDATE_CHECKS,
   CLI_RELEASE_BASE_URL_ENV,
   cliReleaseChannelOf,
   crossesReleaseTrack,
@@ -313,6 +314,7 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* () {
 
   const channel = cliReleaseChannelOf(packageJson.version);
   if (
+    AUTOMATIC_APP_UPDATE_CHECKS &&
     capability === "boot-service" &&
     launcher.protocol !== undefined &&
     serverConfig.devUrl === undefined &&

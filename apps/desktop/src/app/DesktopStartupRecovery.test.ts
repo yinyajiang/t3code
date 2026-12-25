@@ -28,6 +28,14 @@ const updateState = (patch: Partial<DesktopUpdateState>): DesktopUpdateState => 
   ...patch,
 });
 
+it("offers the releases page while no update check is running", () => {
+  expect(
+    resolveStartupRecoveryOffer(updateState({ enabled: true, status: "idle" }), "generic"),
+  ).toEqual({
+    _tag: "Releases",
+  });
+});
+
 it("does not offer a downgrade after a startup failure", () => {
   expect(
     resolveStartupRecoveryOffer(
@@ -99,7 +107,6 @@ it.effect.each([false, true])("shows a refusal after a crash (started: %s)", (st
         kind: "generic",
         output: "Failure details",
       });
-      yield* Deferred.await(checked);
       if (!started) expect(yield* Queue.take(loaded)).toContain("Failure details");
       yield* SubscriptionRef.set(state.primaryBackendStartup, {
         _tag: "Failing",
@@ -112,6 +119,7 @@ it.effect.each([false, true])("shows a refusal after a crash (started: %s)", (st
       expect(html).not.toContain("tries again");
       yield* SubscriptionRef.set(state.primaryBackendStartup, { _tag: "Ready" });
       yield* Deferred.await(closed);
+      expect(yield* Deferred.isDone(checked)).toBe(false);
     }),
   ).pipe(Effect.provide(DesktopState.layer)),
 );

@@ -379,12 +379,13 @@ it.layer(NodeServices.layer)("server self update", (it) => {
   );
 
   it.effect(
-    "an update during a background mirror download shares the archive and restarts once",
+    "only stages on request and shares the mirror download with a concurrent install without restarting twice",
     () =>
       Effect.gen(function* () {
         const downloading = yield* Deferred.make<void>();
         const release = yield* Deferred.make<void>();
         const transfers: string[] = [];
+        const urls: string[] = [];
         const { selfUpdate, order } = yield* makeHarness({
           policy: {
             schemaVersion: 1,
@@ -393,25 +394,22 @@ it.layer(NodeServices.layer)("server self update", (it) => {
           },
           httpClient: releaseHttpClient(
             transfers,
-            [],
+            urls,
             Deferred.succeed(downloading, undefined).pipe(Effect.andThen(Deferred.await(release))),
-          ).pipe(
-            HttpClient.transform((response, request) =>
-              request.url.startsWith("https://updates.example.com/latest")
-                ? Effect.succeed(
-                    HttpClientResponse.fromWeb(request, new Response("version: 1.1.0")),
-                  )
-                : response,
-            ),
           ),
         });
-        yield* TestClock.adjust("1 minute");
+        yield* TestClock.adjust("2 hours");
+        expect(urls).toEqual([]);
+        const stage = yield* Effect.forkChild(
+          selfUpdate.update({ targetVersion: "1.1.0", stageOnly: true }),
+        );
         yield* Deferred.await(downloading);
         expect(order).toEqual([]);
         const install = yield* Effect.forkChild(selfUpdate.update({ targetVersion: "1.1.0" }), {
           startImmediately: true,
         });
         yield* Deferred.succeed(release, undefined);
+        yield* Fiber.join(stage);
         expect((yield* Fiber.join(install)).updateId).toBe("launcher-id");
         expect(transfers).toEqual(["download"]);
         expect(order).toEqual(["extract", "preflight", "preflight", "accept"]);

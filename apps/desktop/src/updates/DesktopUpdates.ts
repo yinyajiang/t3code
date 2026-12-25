@@ -52,7 +52,11 @@ import {
   normalizeDesktopUpdateReleaseNotes,
   releaseNotesOfOfferedVersion,
 } from "./releaseNotes.ts";
-import { desktopUpdateChannelOf, RELEASE_REPOSITORY } from "@t3tools/shared/cliRelease";
+import {
+  AUTOMATIC_APP_UPDATE_CHECKS,
+  desktopUpdateChannelOf,
+  RELEASE_REPOSITORY,
+} from "@t3tools/shared/cliRelease";
 import { compareSemverVersions } from "@t3tools/shared/semver";
 import {
   createInitialDesktopUpdateState,
@@ -1330,6 +1334,7 @@ export const make = Effect.gen(function* () {
     );
 
   const startUpdatePollers: Effect.Effect<void, never, Scope.Scope> = Effect.gen(function* () {
+    if (!AUTOMATIC_APP_UPDATE_CHECKS && !mockUpdates) return;
     yield* forkPoller("startup", (poll) =>
       Effect.sleep(AUTO_UPDATE_STARTUP_DELAY).pipe(Effect.andThen(poll)),
     );

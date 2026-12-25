@@ -1,0 +1,367 @@
+name: Fork Release
+run-name: Fork Release ${{ inputs.version || github.ref_name }}
+
+on:
+  push:
+    tags: ["v*.*.*", "!v*-*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Stable version (e.g. 45.1.0)
+        required: true
+        type: string
+      mac:
+        description: macOS Apple Silicon DMG
+        type: boolean
+        default: true
+      windows:
+        description: Windows x64 installer (includes WSL runtime)
+        type: boolean
+        default: true
+      android:
+        description: Android ARM64 APK
+        type: boolean
+        default: true
+      cli:
+        description: CLI archives for Linux x64/ARM64, macOS ARM64 and Windows x64
+        type: boolean
+        default: true
+      publish:
+        description: Publish to GitHub Releases (requires all targets)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: fork-release-${{ inputs.version || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    if: github.repository == 'yinyajiang/t3code'
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      linux: ${{ steps.plan.outputs.linux }}
+    steps:
+      - id: plan
+        env:
+          VERSION: ${{ inputs.version }}
+          CLI: ${{ github.event_name == 'push' || inputs.cli }}
+          INCOMPLETE_RELEASE: ${{ inputs.publish && !(inputs.mac && inputs.windows && inputs.android && inputs.cli) }}
+          ANY_TARGET: ${{ github.event_name == 'push' || inputs.cli || inputs.windows || inputs.mac || inputs.android }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then VERSION=${GITHUB_REF_NAME#v}; fi
+          if [[ ! "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::Expected a stable X.Y.Z version"
+            exit 1
+          fi
+          if [[ "$ANY_TARGET" != true ]]; then
+            echo "::error::Select at least one build target"
+            exit 1
+          fi
+          if [[ "$INCOMPLETE_RELEASE" == true ]]; then
+            echo "::error::Publishing requires macOS, Windows, Android and CLI. Disable Publish for a partial build."
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if [[ "$CLI" == true ]]; then
+            echo 'linux=["x64","arm64"]' >> "$GITHUB_OUTPUT"
+          else
+            echo 'linux=["x64"]' >> "$GITHUB_OUTPUT"
+          fi
+
+  bundle:
+    needs: plan
+    if: github.event_name == 'push' || inputs.mac || inputs.windows || inputs.cli
+    runs-on: ubuntu-24.04
+    env:
+      T3CODE_TELEMETRY_CHANNEL: dev
+      NODE_OPTIONS: --max-old-space-size=8192
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/.repos/
+      - uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --filter=t3... --filter=@t3tools/web... --filter=@t3tools/desktop... --filter=@t3tools/scripts...
+      - run: node scripts/update-release-package-versions.ts "${{ needs.plan.outputs.version }}"
+      - run: vp run build:desktop:bundle
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: js-bundle
+          include-hidden-files: true
+          path: |
+            apps/server/dist
+            apps/desktop/dist-electron
+            !apps/server/dist/client/**/*.map
+            !apps/desktop/dist-electron/**/*.map
+          if-no-files-found: error
+          retention-days: 1
+
+  linux:
+    name: Build Linux ${{ matrix.arch }}
+    needs: [plan, bundle]
+    if: github.event_name == 'push' || inputs.cli || inputs.windows
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: ${{ fromJSON(needs.plan.outputs.linux) }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      ARCH: ${{ matrix.arch }}
+      T3CODE_TELEMETRY_CHANNEL: dev
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/.repos/
+      - uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --filter=t3... --filter=@t3tools/scripts...
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: js-bundle
+          path: apps
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: stable
+      - name: Build self-contained CLI and resource monitor
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y patchelf libatomic1
+          node scripts/update-release-package-versions.ts "$VERSION"
+          node scripts/apply-web-brand-assets.ts production apps/server/dist/client
+          node apps/server/scripts/cli.ts build-exe --verbose
+          vp run build:resource-monitor
+          mkdir -p "monitor/linux-$ARCH"
+          cp native/resource-monitor/target/release/t3-resource-monitor "monitor/linux-$ARCH/"
+          node scripts/build-cli-archive.ts --platform linux --arch "$ARCH" --version "$VERSION" \
+            --resource-monitor-dir "$PWD/monitor" --output-dir release-cli
+          node scripts/smoke-cli-archive.ts --archive release-cli/* --expect-version "$VERSION"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: cli-linux-${{ matrix.arch }}
+          path: release-cli/*
+          if-no-files-found: error
+          compression-level: 0
+
+  # The existing packager also produces and tests each platform's CLI.
+  mac:
+    needs: [plan, bundle]
+    if: github.event_name == 'push' || inputs.mac || inputs.cli
+    uses: ./.github/workflows/release-desktop.yml
+    with:
+      label: macOS arm64
+      runner: macos-26
+      platform: mac
+      target: dmg
+      arch: arm64
+      rust_target: aarch64-apple-darwin
+      resource_key: darwin-arm64
+      cli_archive: ${{ github.event_name == 'push' || inputs.cli }}
+      version: ${{ needs.plan.outputs.version }}
+      ref: ${{ github.sha }}
+      release_channel: stable
+      relay_client_tracing: false
+      clerk_publishable_key: ""
+      clerk_jwt_template: ""
+      clerk_cli_oauth_client_id: ""
+      relay_url: ""
+
+  windows:
+    needs: [plan, bundle, linux]
+    if: github.event_name == 'push' || inputs.windows || inputs.cli
+    uses: ./.github/workflows/release-desktop.yml
+    with:
+      label: Windows x64
+      runner: ubuntu-24.04
+      verify_runner: windows-2025
+      platform: win
+      target: nsis
+      arch: x64
+      rust_target: x86_64-pc-windows-msvc
+      resource_key: win32-x64
+      cli_archive: ${{ github.event_name == 'push' || inputs.cli }}
+      version: ${{ needs.plan.outputs.version }}
+      ref: ${{ github.sha }}
+      release_channel: stable
+      relay_client_tracing: false
+      clerk_publishable_key: ""
+      clerk_jwt_template: ""
+      clerk_cli_oauth_client_id: ""
+      relay_url: ""
+
+  android:
+    needs: plan
+    if: github.event_name == 'push' || inputs.android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      APP_VARIANT: production
+      T3CODE_MOBILE_UPDATES_ENABLED: "0"
+      T3CODE_ANDROID_PACKAGE: com.yinyajiang.t3code
+      T3CODE_ANDROID_VERSION_CODE: ${{ github.run_number }}
+      T3CODE_MOBILE_VERSION: ${{ needs.plan.outputs.version }}
+      PUBLISH: ${{ github.event_name == 'push' || inputs.publish }}
+    steps:
+      - name: Check signing configuration
+        env:
+          HAS_KEY: ${{ secrets.FORK_ANDROID_KEYSTORE_BASE64 != '' }}
+          HAS_PASSWORD: ${{ secrets.FORK_ANDROID_KEYSTORE_PASSWORD != '' }}
+        run: |
+          if [[ "$HAS_KEY" != "$HAS_PASSWORD" || ("$PUBLISH" == true && "$HAS_KEY" != true) ]]; then
+            echo "::error::Set FORK_ANDROID_KEYSTORE_BASE64 and FORK_ANDROID_KEYSTORE_PASSWORD before publishing APKs"
+            exit 1
+          fi
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/.repos/
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --filter=@t3tools/mobile... --filter=@t3tools/scripts...
+      - name: Generate Android project and build standalone APK
+        working-directory: apps/mobile
+        env:
+          NODE_ENV: production
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: |
+          set -euo pipefail
+          vp exec expo prebuild --platform android --no-install
+          cd android
+          ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a \
+            --no-daemon --max-workers=2 -x lintVitalAnalyzeRelease -x lintVitalRelease
+      - name: Sign and verify APK
+        env:
+          KEYSTORE: ${{ secrets.FORK_ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.FORK_ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          key="$RUNNER_TEMP/fork.p12"
+          trap 'rm -f "$key"' EXIT
+          umask 077
+          if [[ -n "$KEYSTORE" ]]; then
+            printf '%s' "$KEYSTORE" | base64 --decode > "$key"
+          else
+            [[ "$PUBLISH" != true ]]
+            echo "::warning::Temporary test signing key. This APK cannot upgrade a previous installation."
+            export STORE_PASSWORD="$(openssl rand -hex 24)"
+            keytool -genkeypair -keystore "$key" -storepass:env STORE_PASSWORD -storetype PKCS12 \
+              -alias t3 -keyalg RSA -keysize 3072 -validity 30 -dname 'CN=Temporary Test'
+          fi
+          apk="t3-$T3CODE_MOBILE_VERSION-android-arm64.apk"
+          "$tools/apksigner" sign --ks "$key" --ks-key-alias t3 --ks-pass env:STORE_PASSWORD \
+            --out "$apk" apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+          "$tools/apksigner" verify --verbose "$apk"
+          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging"
+          grep -F "package: name='$T3CODE_ANDROID_PACKAGE' versionCode='$T3CODE_ANDROID_VERSION_CODE' versionName='$T3CODE_MOBILE_VERSION'" "$RUNNER_TEMP/badging"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: android-arm64
+          path: t3-*-android-arm64.apk
+          if-no-files-found: error
+          compression-level: 0
+
+  collect:
+    needs: [plan, bundle, linux, mac, windows, android]
+    if: >-
+      !cancelled() && !failure() && needs.plan.result == 'success'
+    runs-on: ubuntu-24.04
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      MAC: ${{ github.event_name == 'push' || inputs.mac }}
+      WINDOWS: ${{ github.event_name == 'push' || inputs.windows }}
+      CLI: ${{ github.event_name == 'push' || inputs.cli }}
+      ANDROID: ${{ github.event_name == 'push' || inputs.android }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: "{desktop-mac-arm64,desktop-win-x64,cli-*,android-arm64}"
+          path: builds
+      - name: Assemble selected downloads
+        run: |
+          set -euo pipefail
+          mkdir assets
+          if [[ "$MAC" == true ]]; then
+            cp builds/desktop-mac-arm64/{*.dmg,*.zip,latest-mac.yml} assets/
+          fi
+          if [[ "$WINDOWS" == true ]]; then
+            cp builds/desktop-win-x64/*.exe assets/
+            cp builds/desktop-win-x64/latest-win-x64.yml assets/latest.yml
+          fi
+          if [[ "$CLI" == true ]]; then
+            for platform in linux-x64 linux-arm64 darwin-arm64 win32-x64; do
+              ext=tar.gz
+              if [[ "$platform" == win32-x64 ]]; then ext=zip; fi
+              cp builds/cli-*/"t3-$VERSION-$platform.$ext" assets/
+            done
+          fi
+          if [[ "$ANDROID" == true ]]; then
+            cp "builds/android-arm64/t3-$VERSION-android-arm64.apk" assets/
+          fi
+          for file in builds/desktop-*/*.blockmap; do
+            [[ -f "$file" && -f "assets/$(basename "$file" .blockmap)" ]] || continue
+            cp "$file" assets/
+          done
+          cd assets
+          sha256sum -- * > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: fork-release-${{ needs.plan.outputs.version }}
+          path: assets/*
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    needs: [plan, collect]
+    if: >-
+      !cancelled() && needs.collect.result == 'success' &&
+      (github.event_name == 'push' || inputs.publish)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: fork-release-${{ needs.plan.outputs.version }}
+          path: assets
+      - name: Publish without replacing an existing release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: v${{ needs.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          cd assets
+          sha256sum -c SHA256SUMS
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            existing=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG" --jq ".[] | select(.ref == \"refs/tags/$TAG\") | .ref")
+            if [[ -n "$existing" ]]; then
+              echo "::error::Tag $TAG exists. Use a new version or rerun the original tag build."
+              exit 1
+            fi
+          fi
+          gh release create "$TAG" ./* --target "$GITHUB_SHA" --title "$TAG" --generate-notes

@@ -4,7 +4,7 @@ T3 Code clients and servers can run on different machines and must share a compa
 
 ## Update everything at once
 
-On a machine that is always on (up about 22 hours a day for two of the last three days), the desktop app and the T3 Code background service download updates for their current track in advance. On other machines, such as laptops and new installs, updates download when you choose to update. Preparing an update leaves the app and server running. Choose when to install it, since restarting can interrupt work. Nightly builds can download several times a day. The desktop app also waits for you when Windows or NetworkManager marks the connection as metered.
+This fork checks for T3 Code releases on request. The desktop app and background service do not periodically check for or pre-download new releases. Provider CLI checks have separate settings. Save your work before updating because restarting a server can interrupt active sessions.
 
 Click the **Update** button at the bottom of the sidebar (web or desktop) to update outdated providers, behind servers, and the desktop app in one step.
 
@@ -27,6 +27,12 @@ In the desktop app, change **Settings → About → Update track** to switch con
 - After 3 consecutive crash recoveries of an unfinished turn, the thread waits for your next message.
 - Updating from V1? Read [Threads from older T3 Code versions](./thread-migration.md).
 
+## Update an SSH server managed by this desktop
+
+After upgrading the desktop app, reconnect the SSH environment. The packaged app looks for the matching fork and version on the host, then in its versioned runtime cache. If needed, the host downloads the CLI archive and verifies it using `SHA256SUMS` from the same [release](https://github.com/yinyajiang/t3code/releases). A development desktop normally sends its local build over SSH instead.
+
+A reconnect can restart a server managed by this desktop when its launch configuration changes. If the connection uses an independently started server, update that installation on its host.
+
 ## Update a connected server manually
 
 | Situation                           | Action                                                                                                |
@@ -47,8 +53,7 @@ Turn on **Automatically update provider CLIs** in **Settings → Providers → A
 ## Mobile updates
 
 - Update connected environments and providers from **Settings → Environments** on mobile. A provider's own page in **Settings → Providers** can also install a recommended version and copy the update command.
-- Update the mobile app via the App Store or Google Play (background over-the-air updates apply on next app switch and preserve drafts/queued messages).
-- When a newer store release has been out for about half a day and your device has not installed it, the thread list shows **Update available**. Dismissing it hides that release; **Settings → About** keeps the link.
+- For the fork's Android build, download the APK from [GitHub Releases](https://github.com/yinyajiang/t3code/releases) and install it over the previous build signed with the same key. Automatic store and over-the-air checks are disabled.
 
 ## Troubleshooting
 

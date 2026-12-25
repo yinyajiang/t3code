@@ -3,6 +3,8 @@ import * as Schema from "effect/Schema";
 
 import { compareSemverVersions } from "./semver.ts";
 
+// The fork checks T3 releases on demand. Provider version checks have their own settings.
+export const AUTOMATIC_APP_UPDATE_CHECKS = false;
 export const RELEASE_REPOSITORY = "yinyajiang/t3code";
 export const CLI_INSTALL_SCRIPT_URL = `https://raw.githubusercontent.com/${RELEASE_REPOSITORY}/main/scripts/install`;
 export const CLI_RELEASES_PAGE_URL = `https://github.com/${RELEASE_REPOSITORY}/releases`;
