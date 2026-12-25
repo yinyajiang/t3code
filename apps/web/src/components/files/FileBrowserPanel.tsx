@@ -178,13 +178,25 @@ function buildTreeEntries(
   const entryKinds: ReadonlyMap<string, ProjectEntry["kind"]> = new Map(
     entries.map((entry) => [entry.path, entry.kind] as const),
   );
+  const symlinkTitles = new Map<string, string>();
+  for (const entry of entries) {
+    if (entry.symlinkTarget)
+      symlinkTitles.set(entry.path, `${entry.path} → ${entry.symlinkTarget}`);
+  }
   const treePaths = entries.map(treePath);
   const directories = entries.filter((entry) => entry.kind === "directory");
   const directoryPaths = directories.map(treePath);
   // Expanding a folder lists it, and an ignored one such as `node_modules` can hold tens of
   // thousands, so expand all skips ignored folders. They still open by hand.
   const expandableDirectoryPaths = directories.filter((entry) => !entry.ignored).map(treePath);
-  return { entries, entryKinds, treePaths, directoryPaths, expandableDirectoryPaths };
+  return {
+    entries,
+    entryKinds,
+    symlinkTitles,
+    treePaths,
+    directoryPaths,
+    expandableDirectoryPaths,
+  };
 }
 
 // A symlink to its own parent lists itself as an only child without end.
@@ -241,8 +253,15 @@ export default function FileBrowserPanel({
     undefined,
     messages,
   );
-  const { entries, entryKinds, treePaths, directoryPaths, expandableDirectoryPaths } =
-    buildTreeEntries(directoryEntries, pathSearch.entries, pathSearch.isPending, query);
+  const {
+    entries,
+    entryKinds,
+    symlinkTitles,
+    treePaths,
+    directoryPaths,
+    expandableDirectoryPaths,
+  } = buildTreeEntries(directoryEntries, pathSearch.entries, pathSearch.isPending, query);
+  const symlinkTitlesRef = useRef(symlinkTitles);
   const entryKindsRef = useRef(entryKinds);
   const previousTreePathsRef = useRef<readonly string[] | null>(null);
   const syncingSelectionRef = useRef(false);
@@ -430,9 +449,19 @@ export default function FileBrowserPanel({
       const open = row.kind === "directory" && row.isExpanded;
       // Pierre calls this for the rows it renders, which is the only sign of what is on screen.
       revalidateDirectory(open ? path : path.slice(0, Math.max(0, path.lastIndexOf("/"))));
-      return open && loadingDirectoriesRef.current.has(path)
-        ? { icon: "t3-tree-icon-loading", title: gt`Loading…` }
-        : null;
+      if (open && loadingDirectoriesRef.current.has(path)) {
+        return { icon: "t3-tree-icon-loading", title: gt`Loading…` };
+      }
+      const links = symlinkTitlesRef.current;
+      if (!links.size) return null;
+      let title = links.get(path);
+      if (!title && row.flattenedSegments) {
+        for (const segment of row.flattenedSegments) {
+          title = links.get(segment.path.replace(/\/$/, ""));
+          if (title) break;
+        }
+      }
+      return title ? { icon: "t3-tree-icon-symlink", title } : null;
     },
     search: false,
     // Pierre reports a trimmed, lowercased query; only its close (Escape in the tree) changes the field.
@@ -441,12 +470,19 @@ export default function FileBrowserPanel({
     },
     unsafeCSS: PIERRE_TREE_UNSAFE_CSS,
   });
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- makes the Pierre tree model re-render row decorations when loading directories change
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- makes the Pierre tree model re-render row decorations when loading directories or link targets change
   useEffect(() => {
-    if (loadingDirectoriesRef.current === loadingDirectories) return;
+    const previous = symlinkTitlesRef.current;
+    symlinkTitlesRef.current = symlinkTitles;
+    if (
+      loadingDirectoriesRef.current === loadingDirectories &&
+      previous.size === symlinkTitles.size &&
+      [...previous].every(([key, value]) => symlinkTitles.get(key) === value)
+    )
+      return;
     loadingDirectoriesRef.current = loadingDirectories;
     model.setComposition(model.getComposition());
-  }, [loadingDirectories, model]);
+  }, [loadingDirectories, model, symlinkTitles]);
   const search = useFileTreeSearch(model);
   // Pierre restores the unfiltered tree when a search has no matches.
   const hasNoSearchMatches = search.value.trim().length > 0 && search.matchingPaths.length === 0;

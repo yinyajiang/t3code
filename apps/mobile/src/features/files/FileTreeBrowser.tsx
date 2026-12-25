@@ -45,6 +45,7 @@ const FileTreeRow = memo(function FileTreeRow(props: {
   readonly path: string;
   readonly name: string;
   readonly kind: FileTreeNode["kind"];
+  readonly symlinkTarget: string | undefined;
   readonly ignored: boolean;
   readonly depth: number;
   readonly selected: boolean;
@@ -58,7 +59,7 @@ const FileTreeRow = memo(function FileTreeRow(props: {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={path}
+      accessibilityLabel={props.symlinkTarget ? `${path} → ${props.symlinkTarget}` : path}
       accessibilityState={{ selected: props.selected }}
       onPressIn={() => {
         if (kind === "file") {
@@ -88,7 +89,14 @@ const FileTreeRow = memo(function FileTreeRow(props: {
       ) : (
         <View className="w-3" />
       )}
-      <PierreEntryIcon path={path} kind={kind} size={17} />
+      <View>
+        <PierreEntryIcon path={path} kind={kind} size={17} />
+        {props.symlinkTarget ? (
+          <View className="absolute -bottom-0.5 -right-0.5 rounded-sm bg-background">
+            <SymbolView name="arrow.up.right" size={10} tintColorClassName="accent-icon" />
+          </View>
+        ) : null}
+      </View>
       <Text
         className={cn(
           "min-w-0 flex-1 text-sm leading-normal",
@@ -232,6 +240,7 @@ export function FileTreeBrowser(props: {
       path={item.node.path}
       name={item.node.name}
       kind={item.node.kind}
+      symlinkTarget={item.node.symlinkTarget}
       ignored={item.node.ignored === true}
       depth={item.depth}
       selected={item.node.kind === "file" && item.node.path === selectedPath}

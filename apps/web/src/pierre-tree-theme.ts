@@ -20,6 +20,11 @@ export function titleClippedPierreTreeRow(event: PointerEvent<HTMLElement>) {
         node instanceof HTMLElement && node.matches("button[data-type='item']"),
     );
   if (!row) return;
+  const link = row.querySelector('svg[data-icon-name="t3-tree-icon-symlink"]')?.closest("span");
+  if (link?.title) {
+    row.title = link.title;
+    return;
+  }
   const label = row.getAttribute("aria-label");
   const clipped = Array.from(
     row.querySelectorAll<HTMLElement>("[data-truncate-content='visible']"),

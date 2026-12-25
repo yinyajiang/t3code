@@ -4,6 +4,7 @@ export interface FileTreeNode {
   readonly path: string;
   readonly name: string;
   readonly kind: ProjectEntry["kind"];
+  readonly symlinkTarget?: string;
   readonly ignored?: boolean;
   readonly children: ReadonlyArray<FileTreeNode>;
 }
@@ -17,6 +18,7 @@ interface MutableFileTreeNode {
   path: string;
   name: string;
   kind: ProjectEntry["kind"];
+  symlinkTarget?: string;
   ignored?: boolean;
   children: Map<string, MutableFileTreeNode>;
 }
@@ -38,6 +40,7 @@ function freezeNode(node: MutableFileTreeNode): FileTreeNode {
     path: node.path,
     name: node.name,
     kind: node.kind,
+    ...(node.symlinkTarget ? { symlinkTarget: node.symlinkTarget } : {}),
     ...(node.ignored ? { ignored: true } : {}),
     children: [...node.children.values()].sort(compareNodes).map(freezeNode),
   };
@@ -66,6 +69,7 @@ export function buildFileTree(entries: ReadonlyArray<ProjectEntry>): ReadonlyArr
       } else if (isLeaf) {
         child.kind = entry.kind;
       }
+      if (isLeaf && entry.symlinkTarget) child.symlinkTarget = entry.symlinkTarget;
       if (isLeaf && entry.ignored) child.ignored = true;
       current = child;
     }

@@ -111,6 +111,7 @@ export function useDirectoryEntries(environmentId: EnvironmentId, cwd: string) {
               return (
                 entry.path === known.path &&
                 entry.kind === known.kind &&
+                entry.symlinkTarget === known.symlinkTarget &&
                 entry.ignored === known.ignored
               );
             });

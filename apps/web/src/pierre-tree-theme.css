@@ -43,3 +43,27 @@ svg[data-icon-name="t3-tree-icon-loading"] {
     transform: rotate(360deg);
   }
 }
+
+/* Keep Pierre's file type icon and place the link badge over its lower corner. */
+[data-item-section="decoration"]:has(svg[data-icon-name="t3-tree-icon-symlink"]) {
+  display: none;
+}
+[data-item-section="icon"]:has(
+  ~ [data-item-section="decoration"] svg[data-icon-name="t3-tree-icon-symlink"]
+) {
+  position: relative;
+  overflow: visible;
+}
+[data-item-section="icon"]:has(
+    ~ [data-item-section="decoration"] svg[data-icon-name="t3-tree-icon-symlink"]
+  )::after {
+  content: "↗";
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  font: bold 10px/10px system-ui;
+  color: var(--info-foreground, currentColor);
+  background: var(--sidebar, Canvas);
+  border-radius: 3px;
+  pointer-events: none;
+}

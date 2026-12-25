@@ -555,6 +555,7 @@ export const make = Effect.gen(function* () {
                 }
                 return folders;
               })());
+            const symlinkTargets = new Map<string, string>();
             const resolveSymlinkKind = async (
               name: string,
             ): Promise<ProjectEntry["kind"] | undefined> => {
@@ -562,6 +563,7 @@ export const make = Effect.gen(function* () {
                 () => undefined,
               );
               if (resolved === undefined || !isListable(resolved)) return undefined;
+              symlinkTargets.set(name, resolved);
               const stat = await NodeFSP.stat(resolved).catch(() => undefined);
               if (stat?.isFile()) return "file";
               if (!stat?.isDirectory()) return undefined;
@@ -601,10 +603,12 @@ export const make = Effect.gen(function* () {
               entries: children.flatMap((child, index): ProjectEntry[] => {
                 const kind = kinds[index];
                 if (kind === undefined) return [];
+                const symlinkTarget = symlinkTargets.get(child.name);
                 return [
                   {
                     path: target.relativePath ? `${target.relativePath}/${child.name}` : child.name,
                     kind,
+                    ...(symlinkTarget ? { symlinkTarget } : {}),
                   },
                 ];
               }),

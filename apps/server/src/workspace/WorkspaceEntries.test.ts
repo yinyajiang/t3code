@@ -164,9 +164,21 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceEntries", (it) => {
         const workspaceEntries = yield* WorkspaceEntries.WorkspaceEntries;
         const root = yield* workspaceEntries.list({ cwd, directoryPath: "" });
         expect(root.entries.toSorted((a, b) => a.path.localeCompare(b.path))).toEqual([
-          { path: "link.txt", kind: "file" },
-          { path: "linkdir", kind: "directory" },
-          { path: "outside-link", kind: "directory" },
+          {
+            path: "link.txt",
+            kind: "file",
+            symlinkTarget: yield* fileSystem.realPath(path.join(cwd, "real.txt")),
+          },
+          {
+            path: "linkdir",
+            kind: "directory",
+            symlinkTarget: yield* fileSystem.realPath(path.join(cwd, "realdir")),
+          },
+          {
+            path: "outside-link",
+            kind: "directory",
+            symlinkTarget: yield* fileSystem.realPath(outside),
+          },
           { path: "real.txt", kind: "file" },
           { path: "realdir", kind: "directory" },
         ]);
@@ -583,8 +595,16 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceEntries", (it) => {
         yield* fileSystem.symlink("src", path.join(cwd, "src-link"));
         yield* fileSystem.symlink("src/index.ts", path.join(cwd, "index-link.ts"));
         const symlinkEntries = [
-          { kind: "directory", path: "src-link" },
-          { kind: "file", path: "index-link.ts" },
+          {
+            kind: "directory",
+            path: "src-link",
+            symlinkTarget: yield* fileSystem.realPath(path.join(cwd, "src")),
+          },
+          {
+            kind: "file",
+            path: "index-link.ts",
+            symlinkTarget: yield* fileSystem.realPath(path.join(cwd, "src/index.ts")),
+          },
         ];
 
         const workspaceEntries = yield* WorkspaceEntries.WorkspaceEntries;

@@ -293,6 +293,7 @@ export type ProjectSearchEntriesInput = typeof ProjectSearchEntriesInput.Type;
 export const ProjectEntry = Schema.Struct({
   path: Schema.NonEmptyString,
   kind: ProjectEntryKind,
+  symlinkTarget: Schema.optional(Schema.NonEmptyString),
   ignored: Schema.optional(Schema.Boolean),
 });
 export type ProjectEntry = typeof ProjectEntry.Type;

@@ -970,7 +970,11 @@ const scanDirectory = Effect.fnUntraced(function* (
     ) {
       continue;
     }
-    links.push({ path: entryPath, kind: target[1].type === "Directory" ? "directory" : "file" });
+    links.push({
+      path: entryPath,
+      symlinkTarget: target[0],
+      kind: target[1].type === "Directory" ? "directory" : "file",
+    });
   }
   return {
     directory,

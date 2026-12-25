@@ -98,6 +98,44 @@ function openContextMenu(row: HTMLElement) {
 }
 
 describe("FileBrowserPanel", () => {
+  it("badges file and directory links and shows their targets without changing selection", async () => {
+    using _listing = withDirectoryListing([
+      { path: "src", kind: "directory", symlinkTarget: "/repo/real" },
+      { path: "a", kind: "directory", symlinkTarget: "/real/a" },
+      { path: "a/b", kind: "directory" },
+      { path: "a/b/c", kind: "directory" },
+      { path: "alias.md", kind: "file", symlinkTarget: "/repo/README.md" },
+      { path: "README.md", kind: "file" },
+    ]);
+    const onOpenFile = vi.fn();
+    await using _screen = await render(
+      <FileBrowserPanel
+        environmentId={EnvironmentId.make("env-files")}
+        cwd="/repo"
+        projectName="repo"
+        selectedPath={null}
+        selectedPathRevealId={0}
+        onOpenFile={onOpenFile}
+        workspaceMutationId={null}
+      />,
+    );
+    await vi.waitFor(() => expect(findTreeRow("alias.md")).not.toBeNull());
+    for (const [name, target] of [
+      ["src/", "src → /repo/real"],
+      ["a/b/c/", "a → /real/a"],
+      ["alias.md", "alias.md → /repo/README.md"],
+      ["README.md", ""],
+    ] as const) {
+      const row = findTreeRow(name)!;
+      const icon = row.querySelector('[data-item-section="icon"]')!;
+      expect(getComputedStyle(icon, "::after").content.includes("↗")).toBe(Boolean(target));
+      row.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, composed: true }));
+      if (target) expect(row.title).toBe(target);
+    }
+    findTreeRow("alias.md")!.click();
+    await vi.waitFor(() => expect(onOpenFile).toHaveBeenCalledWith("alias.md", "preview"));
+  });
+
   it("dragging a file row carries a composer mention without opening it, and dragend releases it", async () => {
     const onOpenFile = vi.fn();
     await using _screen = await render(

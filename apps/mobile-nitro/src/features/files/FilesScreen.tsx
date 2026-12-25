@@ -75,6 +75,7 @@ function EntryRow(props: Rows["entry"]) {
   return (
     <View layout={{ paddingHorizontal: 8 }}>
       <Pressable
+        accessibilityTitle={node.symlinkTarget ? `${node.path} → ${node.symlinkTarget}` : undefined}
         onPress={() => {
           if (directory) {
             handlers.onToggleDirectory(node.path, !expanded);
@@ -105,11 +106,21 @@ function EntryRow(props: Rows["entry"]) {
         ) : (
           <View layout={{ width: 12 }} />
         )}
-        <Icon
-          name={directory ? "folder" : fileIconName(node.path)}
-          size={17}
-          color={theme.iconSubtle}
-        />
+        <View layout={{ width: 17, height: 17 }}>
+          <Icon
+            name={directory ? "folder" : fileIconName(node.path)}
+            size={17}
+            color={theme.iconSubtle}
+          />
+          {node.symlinkTarget ? (
+            <View
+              layout={{ position: "absolute", bottom: -2, right: -2 }}
+              style={{ background: theme.screenClear, cornerRadius: 2 }}
+            >
+              <Icon name="arrow.up.right" size={10} color={theme.foreground} />
+            </View>
+          ) : null}
+        </View>
         <Text
           fontSize={14}
           fontWeight={selected ? "bold" : "medium"}
@@ -407,6 +418,7 @@ function ThreadFilesBrowser(props: {
             left.data.node.path === right.data.node.path &&
             left.data.node.name === right.data.node.name &&
             left.data.node.kind === right.data.node.kind &&
+            left.data.node.symlinkTarget === right.data.node.symlinkTarget &&
             left.data.node.ignored === right.data.node.ignored &&
             left.data.depth === right.data.depth &&
             left.data.expanded === right.data.expanded &&
