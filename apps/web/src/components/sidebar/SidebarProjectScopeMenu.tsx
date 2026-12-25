@@ -1,3 +1,4 @@
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox";
 import { groupIconFallbacks } from "@t3tools/client-runtime/state/project-grouping";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
@@ -127,7 +128,7 @@ export function SidebarProjectScopeMenu({
 
   const projectLabel =
     scopedProjectGroups.length > 0
-      ? gt`Projects: ${{ projects: scopedProjectGroups.map((project) => project.displayName).join(", ") }}`
+      ? gt`Projects: ${{ projects: scopedProjectGroups.map((project) => project.sidebarLabel ?? project.displayName).join(", ") }}`
       : gt`Projects`;
   const [menuState, dispatchMenu] = useReducer(reduceSidebarProjectScopeMenuState, {
     open: false,
@@ -186,7 +187,8 @@ export function SidebarProjectScopeMenu({
   const labelForKey = (key: string) => {
     if (key === ADD_PROJECT_SCOPE_ITEM_VALUE) return gt`Add project`;
     if (key === ALL_PROJECTS_SCOPE_VALUE) return gt`All projects`;
-    return projectGroupByScopeKey.get(key)?.displayName ?? key;
+    const project = projectGroupByScopeKey.get(key);
+    return project?.sidebarLabel ?? project?.displayName ?? key;
   };
 
   const pinShortcutLabel = hasPopupContent
@@ -434,12 +436,19 @@ export function SidebarProjectScopeMenu({
                     <FolderIcon className="size-4 shrink-0" />
                   )}
                 </ProjectScopeRowIcon>
-                <span
-                  className="min-w-0 flex-1 truncate text-sm"
-                  dir={project ? textDirection(label) : undefined}
+                <SharedTooltipTrigger
+                  render={
+                    <span
+                      className="min-w-0 flex-1 truncate text-sm"
+                      dir={project ? textDirection(label) : undefined}
+                    />
+                  }
+                  label={project?.displayName ?? label}
+                  disabled={!project || project.displayName === label}
+                  align="start"
                 >
                   {label}
-                </span>
+                </SharedTooltipTrigger>
                 {project && showProjectEnvironments ? (
                   <ProjectEnvironmentBadge
                     group={project}
@@ -452,7 +461,7 @@ export function SidebarProjectScopeMenu({
                     pin={
                       canPinProjectGroup(project) ? (
                         <ProjectPinButton
-                          name={project.displayName}
+                          name={label}
                           pinned={project.pinned}
                           shortcutLabel={pinShortcutLabel}
                           onToggle={() => toggleProjectGroupPin(project)}
@@ -465,7 +474,7 @@ export function SidebarProjectScopeMenu({
                         variant="ghost-muted"
                         tabIndex={-1}
                         aria-hidden="true"
-                        title={gt`Project settings for ${{ project: project.displayName }}`}
+                        title={gt`Project settings for ${{ project: label }}`}
                         onPointerDown={(event) => event.stopPropagation()}
                         onClick={(event) => {
                           handleProjectSettings(event, project);

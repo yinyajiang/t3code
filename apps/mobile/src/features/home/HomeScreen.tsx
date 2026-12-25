@@ -26,6 +26,7 @@ import { threadSearchMatchKey } from "@t3tools/client-runtime/state/thread-searc
 import type { ThreadSelectionState } from "@t3tools/client-runtime/state/thread-selection";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { SidebarProjectGroupingMode } from "@t3tools/contracts/settings";
+import { showRepositoryOwnerAtom } from "../../state/preferences";
 import { useAtomValue } from "@effect/atom-react";
 import {
   use,
@@ -398,17 +399,19 @@ export function HomeScreen(props: HomeScreenProps) {
   });
 
   const { projects, selectedEnvironmentId, projectGroupingMode } = props;
+  const showRepositoryOwner = useAtomValue(showRepositoryOwnerAtom);
   const projectScopes = useMemo(
     () =>
       buildHomeProjectScopes(
         {
+          showRepositoryOwner,
           projects,
           environmentId: selectedEnvironmentId,
           projectGroupingMode,
         },
         m,
       ),
-    [projects, selectedEnvironmentId, projectGroupingMode, m],
+    [showRepositoryOwner, projects, selectedEnvironmentId, projectGroupingMode, m],
   );
   const projectIconFallbacksByKey = useMemo(
     () => homeProjectIconFallbacksByKey(projectScopes),
@@ -1039,7 +1042,7 @@ export function HomeScreen(props: HomeScreenProps) {
             }),
           ).map((scope) => ({
             key: scope.key,
-            label: scope.title,
+            label: scope.sidebarLabel ?? scope.title,
           }))}
           selectedEnvironmentId={props.selectedEnvironmentId}
           selectedProjectKey={props.selectedProjectKey}
@@ -1077,7 +1080,7 @@ export function HomeScreen(props: HomeScreenProps) {
       />
     ) : scopedProjectGroup !== null ? (
       <EmptyState
-        title={gt`No threads in ${{ name: scopedProjectGroup.title }}`}
+        title={gt`No threads in ${{ name: scopedProjectGroup.sidebarLabel ?? scopedProjectGroup.title }}`}
         detail={gt`Choose another project or create a new task.`}
         variant={Platform.OS === "android" ? "plain" : undefined}
       />

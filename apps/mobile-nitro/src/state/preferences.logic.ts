@@ -263,6 +263,7 @@ const Preferences = Schema.Struct({
   pullRequestNewestFirst: Schema.Boolean,
   pullRequestSavedViews: Schema.Array(PullRequestSavedView),
   issueSavedViews: Schema.Array(IssueSavedView),
+  sidebarShowRepositoryOwner: Schema.Boolean,
   sidebarThreadGroupTint: Schema.Boolean,
   workingShelfEnabled: Schema.Boolean,
   boringSidebarEnabled: Schema.Boolean,
@@ -337,6 +338,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   pullRequestNewestFirst: true,
   pullRequestSavedViews: [],
   issueSavedViews: [],
+  sidebarShowRepositoryOwner: true,
   sidebarThreadGroupTint: false,
   workingShelfEnabled: true,
   boringSidebarEnabled: false,
@@ -514,6 +516,10 @@ export function decodePreferences(raw: string | undefined): Preferences {
       Array.isArray(record.issueSavedViews) && record.issueSavedViews.length > 0
         ? record.issueSavedViews.filter(cachedSchemaIs(IssueSavedView))
         : DEFAULT_PREFERENCES.issueSavedViews,
+    sidebarShowRepositoryOwner: boolOr(
+      record.sidebarShowRepositoryOwner,
+      DEFAULT_PREFERENCES.sidebarShowRepositoryOwner,
+    ),
     sidebarThreadGroupTint: boolOr(
       record.sidebarThreadGroupTint,
       DEFAULT_PREFERENCES.sidebarThreadGroupTint,

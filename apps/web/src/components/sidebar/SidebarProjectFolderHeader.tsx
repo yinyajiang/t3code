@@ -68,6 +68,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
   const gt = useGT();
   const m = useMessages();
   const { group, collapsed, hiddenThreads } = props;
+  const displayName = group.sidebarLabel ?? group.displayName;
   const localEnvironmentId = useClientHostEnvironmentId();
   const machines = useEnvironmentMachines();
   const hasRemote = group.memberProjects.some(
@@ -158,18 +159,18 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
               ref={(name) => {
                 if (name === null) return;
                 return observeResize(name, () =>
-                  setCutOffName(name.scrollWidth > name.clientWidth ? group.displayName : null),
+                  setCutOffName(name.scrollWidth > name.clientWidth ? displayName : null),
                 );
               }}
               className="min-w-0 flex-1 truncate text-sm font-medium text-sidebar-foreground/90"
-              dir={textDirection(group.displayName)}
+              dir={textDirection(displayName)}
             />
           }
           label={group.displayName}
           align="start"
-          disabled={cutOffName !== group.displayName}
+          disabled={displayName === group.displayName && cutOffName !== displayName}
         >
-          {group.displayName}
+          {displayName}
         </SharedTooltipTrigger>
         {group.pinned ? (
           <PinIcon
@@ -225,14 +226,14 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
               data-sidebar-action-for={rowId}
               size="icon-xs"
               variant="ghost-muted"
-              aria-label={gt`New thread in ${{ project: group.displayName }}`}
+              aria-label={gt`New thread in ${{ project: displayName }}`}
               onClick={() => props.onNewThread(group)}
             />
           }
           label={
             <>
               <T>
-                New thread in <Var>{group.displayName}</Var>
+                New thread in <Var>{displayName}</Var>
               </T>
             </>
           }

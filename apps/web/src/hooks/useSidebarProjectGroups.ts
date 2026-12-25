@@ -166,7 +166,10 @@ export function sortLogicalProjectsByRanks<
     .map(({ project }) => project);
 }
 
-export function useSidebarProjectGroups(excludedEnvironmentIds?: ReadonlySet<EnvironmentId>) {
+export function useSidebarProjectGroups(
+  excludedEnvironmentIds?: ReadonlySet<EnvironmentId>,
+  showRepositoryOwner = true,
+) {
   const projects = useProjects();
   const projectOrder = useUiStateStore((store) => store.projectOrder);
   const sortOrder = useClientSettings((s) => s.sidebarProjectSortOrder);
@@ -191,6 +194,7 @@ export function useSidebarProjectGroups(excludedEnvironmentIds?: ReadonlySet<Env
     {
       projects: sortOrder === "manual" ? orderedProjects : projects,
       excludedEnvironmentIds,
+      showRepositoryOwner,
       groupScratchProjects: true,
       settings: groupingSettings,
       primaryEnvironmentId,

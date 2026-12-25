@@ -3,6 +3,7 @@ import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 import type { SidebarProjectGroupingMode } from "@t3tools/contracts/settings";
 import {
   buildProjectGroups,
+  sidebarProjectLabel,
   derivePhysicalProjectKey,
   isPickableProjectMember,
   pickableProjectGroups,
@@ -43,6 +44,7 @@ export interface SidebarProjectGroupMember extends Project {
 export interface SidebarProjectSnapshot extends Project {
   projectKey: string;
   displayName: string;
+  sidebarLabel?: string;
   groupedProjectCount: number;
   environmentPresence: EnvironmentPresence;
   allRemoteMembersAreDesktopLocal: boolean;
@@ -217,6 +219,7 @@ export function buildSidebarProjectSnapshots(
     settings: ProjectGroupingSettings;
     excludedEnvironmentIds?: ReadonlySet<EnvironmentId> | undefined;
     groupScratchProjects?: boolean;
+    showRepositoryOwner?: boolean;
     primaryEnvironmentId: EnvironmentId | null;
     resolveEnvironmentLabel: (environmentId: EnvironmentId) => string | null;
     isDesktopLocalEnvironment?: (environmentId: EnvironmentId) => boolean;
@@ -276,6 +279,9 @@ export function buildSidebarProjectSnapshots(
       ...representative,
       projectKey: group.key,
       displayName: group.label,
+      ...(input.showRepositoryOwner === false
+        ? { sidebarLabel: sidebarProjectLabel(group, false) }
+        : {}),
       groupedProjectCount: members.length,
       environmentPresence:
         hasLocal && hasRemote ? "mixed" : hasRemote ? "remote-only" : "local-only",

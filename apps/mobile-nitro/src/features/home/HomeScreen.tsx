@@ -421,6 +421,7 @@ const rowContent: NonNullable<ListDataSourceConfig<Rows>["isContentEqualByType"]
   projectFolder: (left, right) =>
     left.data.machineIcon === right.data.machineIcon &&
     left.data.scope.key === right.data.scope.key &&
+    left.data.scope.sidebarLabel === right.data.scope.sidebarLabel &&
     left.data.scope.title === right.data.scope.title &&
     left.data.scope.representative === right.data.scope.representative &&
     sameProjects(left.data.scope.projects, right.data.scope.projects) &&
@@ -714,17 +715,19 @@ function ChatsContent() {
       ? savedFilters.environmentId
       : "all";
   const projectGroupingMode = preferences.projectGroupingMode;
+  const showRepositoryOwner = preferences.sidebarShowRepositoryOwner;
   const projectScopes = useMemo(
     () =>
       buildHomeProjectScopes(
         {
+          showRepositoryOwner,
           projects,
           environmentId: environmentFilter === "all" ? null : environmentFilter,
           projectGroupingMode,
         },
         m,
       ),
-    [projects, environmentFilter, projectGroupingMode, m],
+    [showRepositoryOwner, projects, environmentFilter, projectGroupingMode, m],
   );
   const projectOptions = useMemo(
     () =>
@@ -772,7 +775,10 @@ function ChatsContent() {
         m(msg({ context: "filter menu heading" })`Project`),
         [
           { value: "all", label: m(msg("All projects")) },
-          ...projectOptions.map((scope) => ({ value: scope.key, label: scope.title })),
+          ...projectOptions.map((scope) => ({
+            value: scope.key,
+            label: scope.sidebarLabel ?? scope.title,
+          })),
         ],
         projectFilter,
         (value) => saveFilters({ projectKey: value === "all" ? null : value }),
@@ -1377,7 +1383,9 @@ function ChatsContent() {
             }
           : projectScope !== null
             ? {
-                title: m(msg`No threads in ${{ name: projectScope.title }}`),
+                title: m(
+                  msg`No threads in ${{ name: projectScope.sidebarLabel ?? projectScope.title }}`,
+                ),
                 detail: m(msg("Choose another project or create a new task.")),
               }
             : environmentFilter !== "all"

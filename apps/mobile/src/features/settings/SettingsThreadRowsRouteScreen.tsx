@@ -5,6 +5,7 @@ import {
   THREAD_SWIPE_ACTIONS,
 } from "@t3tools/client-runtime/state/thread-list";
 import { Menu } from "../../components/ui/Menu";
+import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
 import { SettingsRow } from "./components/SettingsRow";
 import { useAtomValue } from "@effect/atom-react";
 import { resolveThreadActivityTimestamp } from "@t3tools/client-runtime/state/thread-sort";
@@ -508,6 +509,17 @@ export function SettingsThreadRowsRouteScreen() {
             }}
           />
         </View>
+        <SettingsSection>
+          <SettingsSwitchRow
+            label={gt`Show repository owner`}
+            subtitle={gt`Show the owner before the repository name in thread rows, project folders, and filters.`}
+            disabled={!ready}
+            value={!ready || preferences.value.sidebarShowRepositoryOwner !== false}
+            onValueChange={(value) =>
+              void save({ transform: () => ({ sidebarShowRepositoryOwner: value }) })
+            }
+          />
+        </SettingsSection>
         <SettingsSection
           title={gt`Swipe actions`}
           footer={gt`A full swipe runs the first button. Snooze opens a time picker.`}

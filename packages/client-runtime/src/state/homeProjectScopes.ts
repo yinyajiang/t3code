@@ -11,6 +11,7 @@ import { mSource, type M } from "gt-i18n";
 import type { EnvironmentProject, EnvironmentThreadShell } from "./models.ts";
 import {
   buildProjectGroups,
+  sidebarProjectLabel,
   memberIconFallbacks,
   pickableProjectGroups,
   projectDisplayNamesByKey,
@@ -24,6 +25,7 @@ export type HomeProjectSortOrder = Exclude<SidebarProjectSortOrder, "manual">;
 export interface HomeProjectScope {
   readonly key: string;
   readonly title: string;
+  readonly sidebarLabel?: string;
   readonly representative: EnvironmentProject;
   readonly projects: ReadonlyArray<EnvironmentProject>;
   readonly projectRefs: ReadonlyArray<ScopedProjectRef>;
@@ -60,6 +62,7 @@ export function buildHomeProjectScopes(
     readonly projects: ReadonlyArray<EnvironmentProject>;
     readonly environmentId: EnvironmentId | null;
     readonly projectGroupingMode: SidebarProjectGroupingMode;
+    readonly showRepositoryOwner?: boolean;
   },
   resolve: M = mSource,
 ): ReadonlyArray<HomeProjectScope> {
@@ -80,6 +83,9 @@ export function buildHomeProjectScopes(
     return {
       key: group.key,
       title: group.label,
+      ...(input.showRepositoryOwner === false
+        ? { sidebarLabel: sidebarProjectLabel(group, false) }
+        : {}),
       representative: group.representative,
       projects: group.members.map((member) => member.project),
       projectRefs: group.memberProjectRefs,
@@ -111,7 +117,7 @@ export function homeProjectDisplayNamesByKey(
     projects,
     scopes.map((scope) => ({
       key: scope.key,
-      label: scope.title,
+      label: scope.sidebarLabel ?? scope.title,
       memberProjectRefs: scope.projectRefs,
     })),
   );

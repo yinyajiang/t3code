@@ -383,6 +383,7 @@ export function ProjectFolderHeader(props: {
   const theme = useTheme();
   const m = useMessages();
   const project = props.scope.representative;
+  const displayName = props.scope.sidebarLabel ?? props.scope.title;
   const sidebarPane = props.sidebarPane === true;
   const titleColor = sidebarPane ? theme.drawerForeground : theme.foreground;
   const mutedColor = sidebarPane ? theme.drawerForegroundMuted : theme.muted;
@@ -424,7 +425,7 @@ export function ProjectFolderHeader(props: {
           iosRenderer="label"
           layout={{ flex: 1 }}
         >
-          {props.scope.title}
+          {displayName}
         </Text>
         {props.dot !== null ? (
           <View
@@ -442,7 +443,7 @@ export function ProjectFolderHeader(props: {
       {props.onNewThread === undefined ? null : (
         <Pressable
           onPress={props.onNewThread}
-          accessibilityTitle={m(msg`New thread in ${{ project: props.scope.title }}`)}
+          accessibilityTitle={m(msg`New thread in ${{ project: displayName }}`)}
           layout={{ width: 32, height: 40, alignItems: "center", justifyContent: "center" }}
         >
           <Icon name="plus" size={14} color={mutedColor} />
@@ -452,8 +453,8 @@ export function ProjectFolderHeader(props: {
         onPress={props.onToggle}
         accessibilityTitle={
           props.collapsed
-            ? m(msg`Open ${{ title: props.scope.title }}`)
-            : m(msg`Close ${{ title: props.scope.title }}`)
+            ? m(msg`Open ${{ title: displayName }}`)
+            : m(msg`Close ${{ title: displayName }}`)
         }
         layout={{ width: 28, height: 40, alignItems: "center", justifyContent: "center" }}
       >

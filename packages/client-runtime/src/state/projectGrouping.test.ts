@@ -13,8 +13,10 @@ import {
   derivePhysicalProjectKey,
   isRepositoryRootProject,
   isSubfolderOfRepositoryGroup,
+  projectDisplayNamesByKey,
   resolveGroupDefaultProject,
   resolveScratchProjectScopeKey,
+  sidebarProjectLabel,
   type ProjectGroupingSettings,
 } from "./projectGrouping.ts";
 
@@ -115,6 +117,40 @@ function settings(
 }
 
 describe("buildProjectGroups", () => {
+  it("shortens only the rendered repository names without merging same-name projects", () => {
+    const projects = ["yinyajiang", "other"].map((owner) => {
+      const title = `${owner}/easemate-all`;
+      return makeProject(owner, `/work/${title}`, {
+        title,
+        repositoryIdentity: {
+          ...repositoryIdentity,
+          owner,
+          name: "easemate-all",
+          displayName: title,
+          canonicalKey: `github.com/${title}`,
+        },
+      });
+    });
+    const groups = buildProjectGroups({ projects, settings: settings("repository") });
+    expect(groups.map((group) => sidebarProjectLabel(group, false))).toEqual([
+      "easemate-all",
+      "easemate-all",
+    ]);
+    expect([...projectDisplayNamesByKey(projects, groups).values()]).toEqual([
+      "yinyajiang/easemate-all",
+      "other/easemate-all",
+    ]);
+    const group = groups[0]!;
+    expect(sidebarProjectLabel({ ...group, label: "custom/name" }, false)).toBe("custom/name");
+    const renamed = {
+      ...group.members[0]!,
+      project: { ...group.representative, hasCustomTitle: true },
+    };
+    expect(sidebarProjectLabel({ ...group, members: [...group.members, renamed] }, false)).toBe(
+      group.label,
+    );
+  });
+
   it.each(["repository"] as const)(
     "coalesces scratch homes in %s mode without merging ordinary same-title projects",
     (mode) => {
@@ -398,6 +434,9 @@ describe("buildProjectGroups", () => {
     ]);
     expect(groups[1]?.members.map((member) => member.project.id)).toEqual(["fork", "fork-2"]);
     expect(groups[1]?.label).toBe("julius/t3code-fork");
+    const key = `${fork.environmentId}:${fork.id}`;
+    expect(projectDisplayNamesByKey(projects, groups).get(key)).toBe("julius/t3code-fork");
+    expect(sidebarProjectLabel(groups[1]!, false)).toBe("t3code-fork");
   });
 
   it("applies a physical-project override without dropping its siblings", () => {

@@ -540,6 +540,11 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("usage quota rate limit reset recover continue")],
   },
   {
+    id: "show-repository-owner",
+    title: msg("Show repository owner"),
+    to: "/settings/general",
+  },
+  {
     id: "working-shelf",
     title: msg("Working section"),
     to: "/settings/general",

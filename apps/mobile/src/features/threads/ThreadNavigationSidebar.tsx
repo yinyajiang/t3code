@@ -28,6 +28,7 @@ import type { OpenThread } from "../home/HostPressurePill";
 import type { LegendListRef } from "@legendapp/list/react-native";
 import { AnimatedLegendList } from "@legendapp/list/reanimated";
 import { THREAD_LIST_ROW_LAYOUT } from "./threadListAnimations";
+import { showRepositoryOwnerAtom } from "../../state/preferences";
 import { useAtomValue } from "@effect/atom-react";
 import { use, useMemo, useRef, useState } from "react";
 import { Platform, StyleSheet, View } from "react-native";
@@ -238,17 +239,25 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
           )
         ? [options.selectedEnvironmentId]
         : [];
+  const showRepositoryOwner = useAtomValue(showRepositoryOwnerAtom);
   const projectScopes = useMemo(
     () =>
       buildHomeProjectScopes(
         {
+          showRepositoryOwner,
           projects,
           environmentId: options.selectedEnvironmentId,
           projectGroupingMode: options.projectGroupingMode,
         },
         messages,
       ),
-    [projects, options.selectedEnvironmentId, options.projectGroupingMode, messages],
+    [
+      showRepositoryOwner,
+      projects,
+      options.selectedEnvironmentId,
+      options.projectGroupingMode,
+      messages,
+    ],
   );
   const projectFilterOptions = pickableProjectGroups(
     sortHomeProjectScopes({
@@ -259,7 +268,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     }),
   ).map((scope) => ({
     key: scope.key,
-    label: scope.title,
+    label: scope.sidebarLabel ?? scope.title,
   }));
   const projectIconFallbacksByKey = useMemo(
     () => homeProjectIconFallbacksByKey(projectScopes),
@@ -835,7 +844,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
                   ? gt`Couldn't search thread messages`
                   : gt`No matching threads`
               : selectedProjectScope !== null
-                ? gt`No threads in ${{ project: selectedProjectScope.title }}`
+                ? gt`No threads in ${{ project: selectedProjectScope.sidebarLabel ?? selectedProjectScope.title }}`
                 : gt`No threads yet`}
       </Text>
       {showAddEnvironment ? (

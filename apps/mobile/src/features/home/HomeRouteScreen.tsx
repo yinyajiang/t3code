@@ -1,3 +1,4 @@
+import { showRepositoryOwnerAtom } from "../../state/preferences";
 import { useAtomValue } from "@effect/atom-react";
 import { uuidv4 } from "../../lib/uuid";
 import { use, useEffect } from "react";
@@ -158,17 +159,19 @@ export function HomeRouteScreen() {
     setSelectedProjectKey,
   } = useHomeListOptions(availableEnvironmentIds);
   const selectedEnvironmentId = listOptions.selectedEnvironmentId;
+  const showRepositoryOwner = useAtomValue(showRepositoryOwnerAtom);
   const projectScopes = useMemo(
     () =>
       buildHomeProjectScopes(
         {
+          showRepositoryOwner,
           projects,
           environmentId: selectedEnvironmentId,
           projectGroupingMode: listOptions.projectGroupingMode,
         },
         m,
       ),
-    [listOptions.projectGroupingMode, projects, selectedEnvironmentId, m],
+    [showRepositoryOwner, listOptions.projectGroupingMode, projects, selectedEnvironmentId, m],
   );
   const projectFilterOptions = useMemo(
     () =>
@@ -181,7 +184,7 @@ export function HomeRouteScreen() {
         }),
       ).map((scope) => ({
         key: scope.key,
-        label: scope.title,
+        label: scope.sidebarLabel ?? scope.title,
       })),
     [projectScopes, threads],
   );

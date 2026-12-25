@@ -545,6 +545,9 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.sidebarProjectSortOrder !== DEFAULT_UNIFIED_SETTINGS.sidebarProjectSortOrder
       ? [gt`Project order`]
       : []),
+    ...(settings.sidebarShowRepositoryOwner !== DEFAULT_UNIFIED_SETTINGS.sidebarShowRepositoryOwner
+      ? [gt`Show repository owner`]
+      : []),
     ...(settings.sidebarWorkingShelfEnabled !== DEFAULT_UNIFIED_SETTINGS.sidebarWorkingShelfEnabled
       ? [gt`Working section`]
       : []),
@@ -763,6 +766,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       panelAnimationDurationMs: DEFAULT_UNIFIED_SETTINGS.panelAnimationDurationMs,
       sidebarProjectGroupingMode: DEFAULT_UNIFIED_SETTINGS.sidebarProjectGroupingMode,
       sidebarProjectSortOrder: DEFAULT_UNIFIED_SETTINGS.sidebarProjectSortOrder,
+      sidebarShowRepositoryOwner: DEFAULT_UNIFIED_SETTINGS.sidebarShowRepositoryOwner,
       sidebarWorkingShelfEnabled: DEFAULT_UNIFIED_SETTINGS.sidebarWorkingShelfEnabled,
       sidebarAutoSettleAfterDays: DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleAfterDays,
       sidebarAutoSettleKeepPullRequests: DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleKeepPullRequests,
@@ -1028,6 +1032,34 @@ export function GeneralSettingsPanel() {
                 ))}
               </SelectPopup>
             </Select>
+          }
+        />
+        <SettingsRow
+          {...setting("show-repository-owner")}
+          description={
+            <T>
+              Show the owner before the repository name in thread rows, project folders, and
+              filters.
+            </T>
+          }
+          resetAction={
+            !settings.sidebarShowRepositoryOwner ? (
+              <SettingResetButton
+                ariaLabel={gt`Reset repository owner visibility`}
+                onClick={() =>
+                  updateSettings({
+                    sidebarShowRepositoryOwner: DEFAULT_UNIFIED_SETTINGS.sidebarShowRepositoryOwner,
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <Switch
+              checked={settings.sidebarShowRepositoryOwner}
+              onCheckedChange={(checked) => updateSettings({ sidebarShowRepositoryOwner: checked })}
+              aria-label={gt`Show repository owner`}
+            />
           }
         />
         <SettingsRow

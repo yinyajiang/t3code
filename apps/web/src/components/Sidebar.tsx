@@ -937,7 +937,8 @@ function useSidebarLookups(excludedEnvironmentIds: ReadonlySet<EnvironmentId>) {
       ? allServerConfigs
       : new Set([...allServerConfigs].filter((id) => !excludedEnvironmentIds.has(id)));
   const providerEntriesByEnvironment = useAtomValue(sidebarProviderEntriesAtom);
-  const projectGroups = useSidebarProjectGroups(excludedEnvironmentIds);
+  const showRepositoryOwner = useClientSettings((s) => s.sidebarShowRepositoryOwner);
+  const projectGroups = useSidebarProjectGroups(excludedEnvironmentIds, showRepositoryOwner);
   const groupingSettings = useClientSettings(selectProjectGroupingSettings);
   const projectIconFallbacksByKey = useAtomValue(projectIconFallbacksByKeyAtom(groupingSettings));
   const environmentLabelById = new Map(
@@ -950,7 +951,7 @@ function useSidebarLookups(excludedEnvironmentIds: ReadonlySet<EnvironmentId>) {
     projects,
     projectGroups.map((group) => ({
       key: group.projectKey,
-      label: group.displayName,
+      label: group.sidebarLabel ?? group.displayName,
       memberProjectRefs: group.memberProjectRefs,
     })),
   );

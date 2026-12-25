@@ -297,6 +297,31 @@ export function isSubfolderOfRepositoryGroup(
   );
 }
 
+/** Keep the full group label for matching, sorting and actions. Only shorten repository labels. */
+export function sidebarProjectLabel(group: ProjectGroup, showRepositoryOwner = true): string {
+  const { label, members, key } = group;
+  if (showRepositoryOwner || !label.includes("/")) return label;
+  if (
+    members.some(
+      ({ project }) =>
+        project.hasCustomTitle &&
+        project.title === label &&
+        !isSubfolderOfRepositoryGroup(key, project),
+    )
+  )
+    return label;
+  const matchesRepository = members.some(({ project }) => {
+    const identity = project.repositoryIdentity;
+    return (
+      identity &&
+      (label === repositoryGroupingDisplayNameOf(identity) ||
+        label === identity.displayName ||
+        (identity.owner && identity.name && label === `${identity.owner}/${identity.name}`))
+    );
+  });
+  return matchesRepository ? label.slice(label.lastIndexOf("/") + 1) || label : label;
+}
+
 /** Each checkout's name in a thread row: its group's, except a subfolder, which keeps its own title. */
 export function projectDisplayNamesByKey(
   projects: ReadonlyArray<EnvironmentProject>,

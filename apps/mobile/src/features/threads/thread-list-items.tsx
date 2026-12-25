@@ -614,19 +614,20 @@ const ThreadListProjectFolderHeader = memo(function ThreadListProjectFolderHeade
   const gt = useGT();
   const { scope, targetProject, onNewThreadInProject } = props;
   const project = scope.representative;
+  const displayName = scope.sidebarLabel ?? scope.title;
   const sidebarPane = props.pane === "sidebar";
   const mutedText = sidebarPane ? "text-drawer-foreground-muted" : "text-foreground-muted";
   const mutedTint = sidebarPane ? "accent-drawer-foreground-muted" : "accent-foreground-muted";
   const folderLabel =
     props.dot === "attention"
-      ? gt`${{ project: scope.title }}, needs you`
+      ? gt`${{ project: displayName }}, needs you`
       : props.dot === "failed"
-        ? gt`${{ project: scope.title }}, failed`
+        ? gt`${{ project: displayName }}, failed`
         : props.dot === "unread"
-          ? gt`${{ project: scope.title }}, done`
+          ? gt`${{ project: displayName }}, done`
           : props.dot === "working"
-            ? gt`${{ project: scope.title }}, working`
-            : scope.title;
+            ? gt`${{ project: displayName }}, working`
+            : displayName;
   return (
     <View className={cn("mt-2 flex-row items-center", sidebarPane ? "pl-3 pr-1" : "pl-5 pr-3")}>
       <Pressable
@@ -654,7 +655,7 @@ const ThreadListProjectFolderHeader = memo(function ThreadListProjectFolderHeade
           )}
           numberOfLines={1}
         >
-          {scope.title}
+          {displayName}
         </Text>
         {props.dot ? (
           <View className={cn("h-1.5 w-1.5 rounded-full", FOLDER_DOT_CLASS_NAME[props.dot])} />
@@ -670,7 +671,7 @@ const ThreadListProjectFolderHeader = memo(function ThreadListProjectFolderHeade
       </Pressable>
       {targetProject && onNewThreadInProject ? (
         <Pressable
-          accessibilityLabel={gt`New thread in ${{ project: scope.title }}`}
+          accessibilityLabel={gt`New thread in ${{ project: displayName }}`}
           accessibilityRole="button"
           className="h-10 w-8 items-center justify-center"
           onPress={() => onNewThreadInProject(targetProject)}
