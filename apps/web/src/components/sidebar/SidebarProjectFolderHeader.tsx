@@ -7,8 +7,7 @@ import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { memo, useState } from "react";
 
 import { useClientHostEnvironmentId } from "~/state/clientHostEnvironment";
-import { useEnvironmentMachines } from "~/state/environments";
-import { ProjectEnvironmentBadge } from "../ProjectEnvironmentBadge";
+import { useProjectEnvironmentInfo } from "../ProjectEnvironmentBadge";
 import { observeResize } from "~/lib/observeResize";
 import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
@@ -70,10 +69,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
   const { group, collapsed, hiddenThreads } = props;
   const displayName = group.sidebarLabel ?? group.displayName;
   const localEnvironmentId = useClientHostEnvironmentId();
-  const machines = useEnvironmentMachines();
-  const hasRemote = group.memberProjects.some(
-    (member) => member.environmentId !== localEnvironmentId,
-  );
+  const environment = useProjectEnvironmentInfo(group, localEnvironmentId);
   const [dragOver, setDragOver] = useState(false);
   const [cutOffName, setCutOffName] = useState<string | null>(null);
   const canDrop =
@@ -109,6 +105,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
         data-sidebar-row={rowId}
         data-project-folder={group.projectKey}
         aria-expanded={!collapsed}
+        aria-description={environment?.description}
         draggable={!!props.onDragProject}
         onDragStart={(event) => {
           event.dataTransfer.setData(PROJECT_DRAG_TYPE, "");
@@ -166,9 +163,11 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
               dir={textDirection(displayName)}
             />
           }
-          label={group.displayName}
+          label={
+            environment ? `${group.displayName} · ${environment.description}` : group.displayName
+          }
           align="start"
-          disabled={displayName === group.displayName && cutOffName !== displayName}
+          disabled={!environment && displayName === group.displayName && cutOffName !== displayName}
         >
           {displayName}
         </SharedTooltipTrigger>
@@ -198,13 +197,6 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
             </span>
           ) : null}
         </span>
-        {hasRemote ? (
-          <ProjectEnvironmentBadge
-            group={group}
-            primaryEnvironmentId={localEnvironmentId}
-            machineByEnvironmentId={machines}
-          />
-        ) : null}
         <ChevronDownIcon
           aria-hidden
           className={cn(
@@ -213,13 +205,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
           )}
         />
       </button>
-      {/* The machine icon and its gap occupy 1.5rem between the count and chevron. */}
-      <span
-        className={cn(
-          "absolute inset-y-0 flex items-center opacity-0 focus-within:opacity-100 group-hover/project-folder:opacity-100 pointer-coarse:opacity-100",
-          hasRemote ? "right-12" : "right-6",
-        )}
-      >
+      <span className="absolute inset-y-0 right-6 flex items-center opacity-0 focus-within:opacity-100 group-hover/project-folder:opacity-100 pointer-coarse:opacity-100">
         <SharedTooltipTrigger
           render={
             <Button

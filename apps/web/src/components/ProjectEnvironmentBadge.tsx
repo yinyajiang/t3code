@@ -6,14 +6,13 @@ import type { SidebarProjectSnapshot } from "~/sidebarProjectGrouping";
 import { EnvironmentMachineIcon } from "./EnvironmentMachineIcon";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 
-export function ProjectEnvironmentBadge(props: {
-  readonly group: Pick<SidebarProjectSnapshot, "memberProjects">;
-  readonly primaryEnvironmentId: EnvironmentId | null;
-  readonly machineByEnvironmentId: ReadonlyMap<EnvironmentId, EnvironmentMachineKind>;
-}) {
+export function useProjectEnvironmentInfo(
+  group: Pick<SidebarProjectSnapshot, "memberProjects">,
+  primaryEnvironmentId: EnvironmentId | null,
+) {
   const gt = useGT();
-  const remoteMembers = props.group.memberProjects
-    .filter((member) => member.environmentId !== props.primaryEnvironmentId)
+  const remoteMembers = group.memberProjects
+    .filter((member) => member.environmentId !== primaryEnvironmentId)
     .map((member) => ({
       ...member,
       environmentLabel: member.environmentLabel ?? gt({ context: "machine location" })`Remote`,
@@ -25,8 +24,19 @@ export function ProjectEnvironmentBadge(props: {
     .map((member) => member.environmentLabel)
     .filter((label, index, all) => all.indexOf(label) === index)
     .join(", ");
-  const alsoHere = remoteMembers.length < props.group.memberProjects.length;
+  const alsoHere = remoteMembers.length < group.memberProjects.length;
   const description = alsoHere ? gt`Also on ${{ labels }}` : gt`On ${{ labels }}`;
+  return { description, environmentId: first.environmentId };
+}
+
+export function ProjectEnvironmentBadge(props: {
+  readonly group: Pick<SidebarProjectSnapshot, "memberProjects">;
+  readonly primaryEnvironmentId: EnvironmentId | null;
+  readonly machineByEnvironmentId: ReadonlyMap<EnvironmentId, EnvironmentMachineKind>;
+}) {
+  const info = useProjectEnvironmentInfo(props.group, props.primaryEnvironmentId);
+  if (!info) return null;
+  const { description, environmentId } = info;
   return (
     <SharedTooltipTrigger
       render={
@@ -40,7 +50,7 @@ export function ProjectEnvironmentBadge(props: {
     >
       <EnvironmentMachineIcon
         aria-hidden
-        kind={props.machineByEnvironmentId.get(first.environmentId) ?? "server"}
+        kind={props.machineByEnvironmentId.get(environmentId) ?? "server"}
         className="size-3.5"
       />
     </SharedTooltipTrigger>
