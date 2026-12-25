@@ -1,11 +1,25 @@
 # Fork releases
 
-In `yinyajiang/t3code`, open **Actions → Fork Release → Run workflow**. Enter a stable version such as `45.1.0` without the `v`. Leave **Publish** off for a test run. Download the `fork-release-<version>` artifact from the run summary and verify the extracted files with `shasum -a 256 -c SHA256SUMS`.
+In `yinyajiang/t3code`, open **Actions → Fork Release → Run workflow**. Enter a stable version such as `2026.12.1` without the `v`. Leave **Publish** off for a test run. Download the `fork-release-<version>` artifact from the run summary and verify the extracted files with `shasum -a 256 -c SHA256SUMS`.
 
-Test builds can target any combination of platforms. Publishing requires all four targets and a new version. A partial release can leave the updater or SSH installer without the matching files. Selecting **Publish** creates a GitHub release at the selected commit. Pushing a stable tag such as `v45.1.0` builds and publishes all targets automatically. Configure Android signing before pushing a tag.
+By default, GitHub Actions builds Windows x64, Linux x64/ARM64 CLI, Windows x64 CLI, and Android ARM64, while macOS Apple Silicon (DMG, ZIP, `latest-mac.yml`, and macOS ARM64 CLI) is built locally on a Mac to avoid GitHub's hosted macOS runner queue limits.
 
+## Standard release flow (CI + local Mac)
+
+1. In GitHub Actions, run **Fork Release** with **Windows**, **Android**, **CLI**, and **Publish** checked (leave **mac** unchecked), or push a stable tag such as `v2026.12.1`. Because `mac` is off, CI creates a **draft** GitHub Release `v<version>` containing the Windows, Linux, Android assets and `SHA256SUMS`.
+2. On an Apple Silicon Mac with Xcode 26+, Rust, and an authenticated `gh`, check out the exact commit used by CI. Start with a clean working tree and run the following command.
+
+```bash
+vp run release:fork:mac --version 2026.12.1 --publish
+```
+
+This builds the macOS Apple Silicon DMG, ZIP, `latest-mac.yml`, blockmaps, and `t3-<version>-darwin-arm64.tar.gz` (restoring package manifests afterwards), merges their hashes into the release's `SHA256SUMS`, uploads all macOS assets to `v2026.12.1`, and publishes the draft release. Omit `--publish` to build locally into `release/fork-mac-<version>/` without touching GitHub, or combine `--publish --keep-draft` to upload without publishing. Uploads require a draft with all CI assets and matching checksum entries. Published releases cannot be replaced. Use `--skip-bundle` only for local test builds.
+
+## Notes
+
+- Checking **mac** in `workflow_dispatch` runs the GitHub-hosted `macos-26` packager and publishes directly without a draft when **Publish** is on.
+- Test builds (`Publish` off) can target any combination of platforms. Publishing requires Windows, Android, and CLI (plus a new version).
 - The Windows x64 installer embeds the Linux x64 CLI for WSL. This archive is built even for a Windows-only run.
-- The CLI option includes Linux x64 and ARM64, macOS ARM64 and Windows x64. It runs the shared Mac and Windows packaging jobs. Only selected installers appear in the final artifact.
 - Install the Apple Silicon DMG manually. This workflow uses no Apple Developer ID or notarization. The Windows installer also lacks a publisher signature.
 - The Android ARM64 APK uses `com.yinyajiang.t3code` and disables upstream Expo updates. Its version code is the workflow run number. A new run increments it. Rerunning the same run keeps it.
 

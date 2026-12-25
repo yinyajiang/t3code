@@ -11,9 +11,9 @@ on:
         required: true
         type: string
       mac:
-        description: macOS Apple Silicon DMG
+        description: macOS Apple Silicon DMG on GitHub Actions (default off; build locally on Mac)
         type: boolean
-        default: true
+        default: false
       windows:
         description: Windows x64 installer (includes WSL runtime)
         type: boolean
@@ -23,11 +23,11 @@ on:
         type: boolean
         default: true
       cli:
-        description: CLI archives for Linux x64/ARM64, macOS ARM64 and Windows x64
+        description: CLI archives for Linux x64/ARM64, Windows x64 (plus macOS ARM64 when mac is selected)
         type: boolean
         default: true
       publish:
-        description: Publish to GitHub Releases (requires all targets)
+        description: Publish to GitHub Releases (draft when mac is off; requires Windows, Android and CLI)
         type: boolean
         default: false
 
@@ -51,7 +51,7 @@ jobs:
         env:
           VERSION: ${{ inputs.version }}
           CLI: ${{ github.event_name == 'push' || inputs.cli }}
-          INCOMPLETE_RELEASE: ${{ inputs.publish && !(inputs.mac && inputs.windows && inputs.android && inputs.cli) }}
+          INCOMPLETE_RELEASE: ${{ inputs.publish && !(inputs.windows && inputs.android && inputs.cli) }}
           ANY_TARGET: ${{ github.event_name == 'push' || inputs.cli || inputs.windows || inputs.mac || inputs.android }}
         run: |
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then VERSION=${GITHUB_REF_NAME#v}; fi
@@ -64,7 +64,7 @@ jobs:
             exit 1
           fi
           if [[ "$INCOMPLETE_RELEASE" == true ]]; then
-            echo "::error::Publishing requires macOS, Windows, Android and CLI. Disable Publish for a partial build."
+            echo "::error::Publishing requires Windows, Android and CLI (macOS can be built locally). Disable Publish for a partial build."
             exit 1
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
@@ -159,9 +159,10 @@ jobs:
           compression-level: 0
 
   # The existing packager also produces and tests each platform's CLI.
+  # macOS runs only when explicitly selected; by default it is built locally on Apple Silicon.
   mac:
     needs: [plan, bundle]
-    if: github.event_name == 'push' || inputs.mac || inputs.cli
+    if: github.event_name == 'workflow_dispatch' && inputs.mac
     uses: ./.github/workflows/release-desktop.yml
     with:
       label: macOS arm64
@@ -171,7 +172,7 @@ jobs:
       arch: arm64
       rust_target: aarch64-apple-darwin
       resource_key: darwin-arm64
-      cli_archive: ${{ github.event_name == 'push' || inputs.cli }}
+      cli_archive: ${{ inputs.cli }}
       version: ${{ needs.plan.outputs.version }}
       ref: ${{ github.sha }}
       release_channel: stable
@@ -286,11 +287,12 @@ jobs:
   collect:
     needs: [plan, bundle, linux, mac, windows, android]
     if: >-
-      !cancelled() && !failure() && needs.plan.result == 'success'
+      !cancelled() && !failure() && !contains(needs.*.result, 'cancelled') &&
+      needs.plan.result == 'success'
     runs-on: ubuntu-24.04
     env:
       VERSION: ${{ needs.plan.outputs.version }}
-      MAC: ${{ github.event_name == 'push' || inputs.mac }}
+      MAC: ${{ github.event_name == 'workflow_dispatch' && inputs.mac }}
       WINDOWS: ${{ github.event_name == 'push' || inputs.windows }}
       CLI: ${{ github.event_name == 'push' || inputs.cli }}
       ANDROID: ${{ github.event_name == 'push' || inputs.android }}
@@ -311,7 +313,9 @@ jobs:
             cp builds/desktop-win-x64/latest-win-x64.yml assets/latest.yml
           fi
           if [[ "$CLI" == true ]]; then
-            for platform in linux-x64 linux-arm64 darwin-arm64 win32-x64; do
+            cli_platforms=(linux-x64 linux-arm64 win32-x64)
+            if [[ "$MAC" == true ]]; then cli_platforms+=(darwin-arm64); fi
+            for platform in "${cli_platforms[@]}"; do
               ext=tar.gz
               if [[ "$platform" == win32-x64 ]]; then ext=zip; fi
               cp builds/cli-*/"t3-$VERSION-$platform.$ext" assets/
@@ -353,6 +357,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: v${{ needs.plan.outputs.version }}
+          MAC: ${{ github.event_name == 'workflow_dispatch' && inputs.mac }}
         run: |
           set -euo pipefail
           cd assets
@@ -364,4 +369,11 @@ jobs:
               exit 1
             fi
           fi
-          gh release create "$TAG" ./* --target "$GITHUB_SHA" --title "$TAG" --generate-notes
+          extra_args=()
+          if [[ "$MAC" != true ]]; then
+            extra_args+=(--draft)
+          fi
+          gh release create "$TAG" ./* "${extra_args[@]}" --target "$GITHUB_SHA" --title "$TAG" --generate-notes
+          if [[ "$MAC" != true ]]; then
+            echo "::notice::Created draft release $TAG without macOS assets. Finish on Apple Silicon Mac: vp run release:fork:mac --version ${TAG#v} --publish"
+          fi
