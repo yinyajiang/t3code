@@ -13415,5 +13415,8 @@
   "bb1270b2126e33f3": ["Auf ", ["count"], " Umgebungen"],
   "7411bdeb7cecff5d": ["Alle anderen Clients auf ", ["environment"], " abmelden?"],
   "a3ba97233cdeb61c": ["Alle anderen Clients auf ", ["count"], " Umgebungen abmelden?"],
-  "5effc6199cade99e": ["Verknüpfungen von anderen Rechnern funktionieren dann nicht mehr: ", ["machines"], "."]
+  "5effc6199cade99e": ["Verknüpfungen von anderen Rechnern funktionieren dann nicht mehr: ", ["machines"], "."],
+  "53325f944b8a1297": "Systemproxy verwenden",
+  "c6443d78c550d668": "Den Systemproxy für ausgehende Anfragen des lokalen Servers verwenden. Starte T3 Code neu, um Änderungen zu übernehmen.",
+  "3dbc107fb89703ea": "HTTP HTTPS lokaler Server Proxy"
 }

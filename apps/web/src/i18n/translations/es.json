@@ -13161,5 +13161,8 @@
   "bb1270b2126e33f3": ["En ", ["count"], " entornos"],
   "7411bdeb7cecff5d": ["¿Cerrar la sesión de los demás clientes en ", ["environment"], "?"],
   "a3ba97233cdeb61c": ["¿Cerrar la sesión de los demás clientes en ", ["count"], " entornos?"],
-  "5effc6199cade99e": ["Los vínculos de otros equipos dejan de funcionar: ", ["machines"], "."]
+  "5effc6199cade99e": ["Los vínculos de otros equipos dejan de funcionar: ", ["machines"], "."],
+  "53325f944b8a1297": "Usar el proxy del sistema",
+  "c6443d78c550d668": "Usa el proxy del sistema para las solicitudes salientes del servidor local. Reinicia T3 Code para aplicar los cambios.",
+  "3dbc107fb89703ea": "HTTP HTTPS servidor local proxy"
 }

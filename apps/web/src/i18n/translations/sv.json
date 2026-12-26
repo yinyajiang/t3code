@@ -12901,5 +12901,8 @@
   "bb1270b2126e33f3": ["På ", ["count"], " miljöer"],
   "7411bdeb7cecff5d": ["Logga ut alla andra klienter på ", ["environment"], "?"],
   "a3ba97233cdeb61c": ["Logga ut alla andra klienter på ", ["count"], " miljöer?"],
-  "5effc6199cade99e": ["Länkar från andra datorer slutar fungera: ", ["machines"], "."]
+  "5effc6199cade99e": ["Länkar från andra datorer slutar fungera: ", ["machines"], "."],
+  "53325f944b8a1297": "Använd systemproxy",
+  "c6443d78c550d668": "Använd systemproxyn för utgående förfrågningar från den lokala servern. Starta om T3 Code för att tillämpa ändringarna.",
+  "3dbc107fb89703ea": "HTTP HTTPS lokal server proxy"
 }

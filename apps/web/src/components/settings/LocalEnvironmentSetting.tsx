@@ -110,3 +110,45 @@ export function LocalEnvironmentSetting() {
     </>
   );
 }
+
+export function SystemProxySetting() {
+  const searchableSetting = useSearchableSetting();
+  const gt = useGT();
+  const bridge = window.desktopBridge;
+  const [enabled, setEnabled] = useState(() => bridge?.getUseSystemProxy?.());
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const save = bridge?.setUseSystemProxy;
+  if (enabled === undefined || !save) return null;
+
+  return (
+    <SettingsRow
+      {...searchableSetting("system-proxy")}
+      description={gt`Use the system proxy for outgoing requests from the local server. Restart T3 Code to apply changes.`}
+      status={
+        failed ? (
+          <span role="alert" className="text-destructive">{gt`Couldn't change this setting.`}</span>
+        ) : null
+      }
+      control={
+        <Switch
+          aria-label={gt`Use system proxy`}
+          checked={enabled}
+          disabled={saving}
+          onCheckedChange={async (checked) => {
+            setSaving(true);
+            setFailed(false);
+            try {
+              await save(checked);
+              setEnabled(checked);
+            } catch {
+              setFailed(true);
+            } finally {
+              setSaving(false);
+            }
+          }}
+        />
+      }
+    />
+  );
+}

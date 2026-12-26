@@ -175,6 +175,9 @@ contextBridge.exposeInMainWorld("desktopBridge", {
   },
   getLocalEnvironmentBearerToken: (rejectedToken) =>
     ipcRenderer.invoke(IpcChannels.GET_LOCAL_ENVIRONMENT_BEARER_TOKEN_CHANNEL, rejectedToken),
+  getUseSystemProxy: () => ipcRenderer.sendSync(IpcChannels.GET_USE_SYSTEM_PROXY_CHANNEL),
+  setUseSystemProxy: (enabled) =>
+    ipcRenderer.invoke(IpcChannels.SET_USE_SYSTEM_PROXY_CHANNEL, enabled),
   getLocalEnvironmentEnabled: () => {
     cachedLocalEnvironmentEnabled ??=
       ipcRenderer.sendSync(IpcChannels.GET_LOCAL_ENVIRONMENT_ENABLED_CHANNEL) !== false;

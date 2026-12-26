@@ -8,6 +8,25 @@ import * as DesktopAppSettings from "../../settings/DesktopAppSettings.ts";
 import * as IpcChannels from "../channels.ts";
 import { makeIpcMethod, makeSyncIpcMethod } from "../DesktopIpc.ts";
 
+export const getUseSystemProxy = makeSyncIpcMethod({
+  channel: IpcChannels.GET_USE_SYSTEM_PROXY_CHANNEL,
+  result: Schema.Boolean,
+  handler: Effect.fn("desktop.ipc.localEnvironment.getUseSystemProxy")(function* () {
+    const settings = yield* DesktopAppSettings.DesktopAppSettings;
+    return (yield* settings.get).useSystemProxy;
+  }),
+});
+
+export const setUseSystemProxy = makeIpcMethod({
+  channel: IpcChannels.SET_USE_SYSTEM_PROXY_CHANNEL,
+  payload: Schema.Boolean,
+  result: Schema.Void,
+  handler: Effect.fn("desktop.ipc.localEnvironment.setUseSystemProxy")(function* (enabled) {
+    const settings = yield* DesktopAppSettings.DesktopAppSettings;
+    yield* settings.setUseSystemProxy(enabled);
+  }),
+});
+
 export const getLocalEnvironmentEnabled = makeSyncIpcMethod({
   channel: IpcChannels.GET_LOCAL_ENVIRONMENT_ENABLED_CHANNEL,
   result: Schema.Boolean,

@@ -228,6 +228,13 @@ const withPackagedWslHarness = <A, E, R>(
   }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)));
 
 describe("DesktopBackendConfiguration", () => {
+  it("skips unsupported proxies but stops at DIRECT", () => {
+    const select = DesktopBackendConfiguration.firstSupportedProxy;
+    assert.equal(select("QUIC unsupported:443; HTTPS secure:8443; DIRECT"), "https://secure:8443/");
+    assert.equal(select("SOCKS unsupported:1080; PROXY plain:7890; DIRECT"), "http://plain:7890/");
+    assert.isUndefined(select("DIRECT; PROXY ignored:7890"));
+  });
+
   it.effect("resolvePrimary produces a stable scoped bootstrap token", () =>
     withHarness(
       Effect.gen(function* () {

@@ -252,6 +252,7 @@ describe("DesktopSettings", () => {
         assert.deepEqual(yield* settings.load, {
           customFrontend: null,
           linuxPasswordStore: "auto",
+          useSystemProxy: true,
           localEnvironmentEnabled: true,
           mainWindowBounds: null,
           mainWindowMaximized: false,
@@ -282,6 +283,7 @@ describe("DesktopSettings", () => {
         assert.deepEqual(yield* settings.load, {
           customFrontend: null,
           linuxPasswordStore: "auto",
+          useSystemProxy: true,
           localEnvironmentEnabled: true,
           mainWindowBounds: null,
           mainWindowMaximized: false,

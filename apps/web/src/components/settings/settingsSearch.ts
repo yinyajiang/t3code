@@ -1679,6 +1679,13 @@ const SETTINGS_SEARCH_ITEMS = [
     desktopOnly: true,
   },
   {
+    id: "system-proxy",
+    title: msg("Use system proxy"),
+    to: "/settings/connections",
+    searchTerms: [msg("HTTP HTTPS local server proxy")],
+    desktopOnly: true,
+  },
+  {
     id: "network-access",
     title: msg("Network access"),
     to: "/settings/access",

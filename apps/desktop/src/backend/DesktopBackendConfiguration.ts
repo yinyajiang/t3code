@@ -1,3 +1,4 @@
+import * as Electron from "electron";
 import * as NodeOS from "node:os";
 
 import { parsePersistedServerObservabilitySettings } from "@t3tools/shared/serverSettings";
@@ -530,11 +531,45 @@ const buildObservabilityFragment = (observabilitySettings: BackendObservabilityS
   }),
 });
 
+export function firstSupportedProxy(rules: string) {
+  for (const rule of rules.split(";")) {
+    const [kind, address] = rule.trim().split(/\s+/);
+    if (kind === "DIRECT") return undefined;
+    if (!address || !kind || !["PROXY", "HTTPS", "SOCKS5"].includes(kind)) continue;
+    const protocol = kind === "PROXY" ? "http" : kind.toLowerCase();
+    const proxy = URL.parse(`${protocol}://${address}`);
+    if (proxy?.hostname && !proxy.username && !proxy.password) return proxy.href;
+  }
+  return undefined;
+}
+
+// Sample each scheme once. Destination-specific PAC rules cannot be represented by a static proxy.
+const resolveProxy = (url: string) =>
+  Effect.tryPromise({
+    try: () => Electron.session.defaultSession.resolveProxy(url),
+    catch: () => "ProxyResolutionFailed" as const,
+  }).pipe(
+    Effect.timeout("2 seconds"),
+    Effect.orElseSucceed(() => ""),
+    Effect.map(firstSupportedProxy),
+  );
+
+const resolveDesktopProxy = Effect.gen(function* () {
+  const [httpProxy, httpsProxy] = yield* Effect.all(
+    [resolveProxy("http://example.com"), resolveProxy("https://example.com")],
+    { concurrency: 2 },
+  );
+  return httpProxy || httpsProxy
+    ? { ...(httpProxy && { httpProxy }), ...(httpsProxy && { httpsProxy }) }
+    : undefined;
+});
+
 const resolvePrimaryStartConfig = Effect.fn("desktop.backendConfiguration.resolvePrimary")(
   function* (
     input: SharedBootstrapInput & {
       readonly resourceMonitorPath: Option.Option<string>;
       readonly cliPath: Option.Option<string>;
+      readonly useSystemProxy: boolean;
       readonly shellEnvironmentPrepared: boolean;
       readonly desktopAppUpdate: boolean;
     },
@@ -548,6 +583,7 @@ const resolvePrimaryStartConfig = Effect.fn("desktop.backendConfiguration.resolv
     const backendExposure = yield* serverExposure.backendConfig;
     const hostEnv = yield* HostProcess.Environment;
 
+    const desktopProxy = input.useSystemProxy ? yield* resolveDesktopProxy : undefined;
     const bootstrap = {
       mode: "desktop" as const,
       noBrowser: true,
@@ -564,6 +600,7 @@ const resolvePrimaryStartConfig = Effect.fn("desktop.backendConfiguration.resolv
       desktopAppUpdate: input.desktopAppUpdate,
       desktopBrowserFd: 6,
       desktopBrowserControlFd: 7,
+      ...(desktopProxy ? { desktopProxy } : {}),
       ...Option.match(input.resourceMonitorPath, {
         onNone: () => ({}),
         onSome: (resourceMonitorPath) => ({ resourceMonitorPath }),
@@ -910,6 +947,7 @@ export const make = Effect.gen(function* () {
       resourceMonitorPath,
       cliPath,
       shellEnvironmentPrepared,
+      useSystemProxy: (yield* settings.get).useSystemProxy,
       desktopAppUpdate: yield* Ref.get(desktopState.canInstallUpdates),
     }).pipe(
       Effect.provideService(DesktopEnvironment.DesktopEnvironment, environment),

@@ -4,6 +4,8 @@ import * as NodeModule from "node:module";
 import * as NodeNet from "node:net";
 import * as NodeTls from "node:tls";
 
+import type { DesktopProxy } from "@t3tools/contracts/desktopBootstrap";
+import { isPrivateNetworkHost } from "@t3tools/shared/hostClassification";
 import type * as Undici from "undici";
 
 // undici is external to the CLI bundle; Node single-executables can load it from disk only with require.
@@ -14,6 +16,10 @@ export const loadUndici = () => requireUndici("undici") as typeof Undici;
 export const builtinFetchUsesHttp2 = (bundledUndiciVersion: string | undefined) =>
   Number.parseInt(bundledUndiciVersion ?? "", 10) >= 8;
 
+// Node's agent comes from its internal undici copy, so instanceof against the npm class is false.
+const usesEnvProxy = (undici: typeof Undici) =>
+  undici.getGlobalDispatcher().constructor.name === "EnvHttpProxyAgent";
+
 /**
  * A dispatcher on HTTP/1.1 that uses the proxy settings of --use-env-proxy / NODE_USE_ENV_PROXY
  * when fetch does. `connect` reaches only connections made from here, never a proxy's side.
@@ -21,22 +27,47 @@ export const builtinFetchUsesHttp2 = (bundledUndiciVersion: string | undefined) 
 export function makeHttp1Dispatcher(
   undici: typeof Undici,
   options: Pick<Undici.EnvHttpProxyAgent.Options, "connect" | "proxyTls" | "requestTls"> = {},
-  // Node's agent comes from its internal undici copy, so `instanceof` against the npm class is false.
-  proxy: Undici.EnvHttpProxyAgent.Options | undefined = undici.getGlobalDispatcher().constructor
-    .name === "EnvHttpProxyAgent"
-    ? {}
-    : undefined,
+  proxy: Undici.EnvHttpProxyAgent.Options | undefined = usesEnvProxy(undici) ? {} : undefined,
 ): Undici.Dispatcher {
-  return proxy === undefined
-    ? new undici.Agent({ ...options, allowH2: false })
-    : new undici.EnvHttpProxyAgent({
-        ...proxy,
-        ...options,
-        allowH2: false,
-        // ProxyAgent's connector forces h2 and ignores allowH2; replace it for HTTPS proxies.
-        clientFactory: (origin) =>
-          new undici.Pool(origin, { allowH2: false, connect: options.proxyTls ?? {} }),
-      });
+  if (proxy)
+    return new undici.EnvHttpProxyAgent({
+      ...proxy,
+      ...options,
+      allowH2: false,
+      clientFactory: (origin) =>
+        new undici.Pool(origin, { allowH2: false, connect: options.proxyTls ?? {} }),
+    });
+  const direct = new undici.Agent({ ...options, allowH2: false });
+  if (!desktopAgents) return direct;
+  const { http, https } = desktopAgents;
+  return direct.compose((dispatch) => (request, handler) => {
+    const url = request.origin && new URL(request.origin);
+    if (!url || isPrivateNetworkHost(url.hostname)) return dispatch(request, handler);
+    const agent = url.protocol === "https:" ? https : url.protocol === "http:" ? http : undefined;
+    return agent ? agent.dispatch(request, handler) : dispatch(request, handler);
+  });
+}
+
+// Shared by global fetch and peer dispatchers. Closing a peer must not close the proxy pools.
+let desktopAgents:
+  | { http: Undici.Dispatcher | undefined; https: Undici.Dispatcher | undefined }
+  | undefined;
+
+export function installDesktopSystemProxy({ httpProxy, httpsProxy }: DesktopProxy): void {
+  const undici = loadUndici();
+  if (usesEnvProxy(undici)) return;
+  const makeAgent = (uri: string | undefined) =>
+    uri
+      ? new undici.ProxyAgent({
+          uri,
+          allowH2: false,
+          clientFactory: (origin) => new undici.Pool(origin, { allowH2: false }),
+        })
+      : undefined;
+  const http = makeAgent(httpProxy);
+  const https = httpsProxy === httpProxy ? http : makeAgent(httpsProxy);
+  desktopAgents = http || https ? { http, https } : undefined;
+  installHttp1FetchDispatcher();
 }
 
 /** Preserves the EnvHttpProxyAgent installed by --use-env-proxy / NODE_USE_ENV_PROXY. */

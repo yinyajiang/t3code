@@ -11,6 +11,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, vi } from "vite-plus/
 import {
   builtinFetchUsesHttp2,
   ignoreMacosTypeOfServiceEinval,
+  installDesktopSystemProxy,
   installHttp1FetchDispatcher,
   trustSystemCertificates,
 } from "./outboundHttp.ts";
@@ -68,6 +69,44 @@ const versionViaBuiltinFetch = () =>
     Effect.flatMap((response) => response.text),
     Effect.provide(FetchHttpClient.layer),
   );
+
+describe("installDesktopSystemProxy", () => {
+  it("leaves an enabled environment dispatcher untouched before constructing agents", () => {
+    const env = new Undici.EnvHttpProxyAgent();
+    Undici.setGlobalDispatcher(env);
+    installDesktopSystemProxy({ httpProxy: "invalid proxy URL" });
+    expect(Undici.getGlobalDispatcher()).toBe(env);
+  });
+
+  it("routes public requests by scheme and leaves loopback direct", async () => {
+    const seen: string[] = [];
+    const listen = async (scheme: string) => {
+      const proxy = NodeNet.createServer((socket) => {
+        socket.once("data", () => {
+          seen.push(scheme);
+          socket.destroy();
+        });
+      });
+      await new Promise<void>((resolve) => proxy.listen(0, "127.0.0.1", resolve));
+      return proxy;
+    };
+    await using http = await listen("http");
+    await using https = await listen("https");
+    const address = (proxy: NodeNet.Server) =>
+      `http://127.0.0.1:${(proxy.address() as NodeNet.AddressInfo).port}`;
+    Undici.setGlobalDispatcher(new Undici.Agent());
+    installDesktopSystemProxy({ httpProxy: address(http), httpsProxy: address(https) });
+    try {
+      for (const scheme of ["http", "https"]) {
+        await expect(Undici.request(`${scheme}://test.invalid/`)).rejects.toThrow();
+      }
+      expect(await versionViaGlobalDispatcher()).toBe("1.1");
+      expect(seen).toEqual(["http", "https"]);
+    } finally {
+      installDesktopSystemProxy({});
+    }
+  });
+});
 
 describe("installHttp1FetchDispatcher", () => {
   it("makes the global dispatcher negotiate HTTP/1.1 and keeps the env proxy agent", async () => {
