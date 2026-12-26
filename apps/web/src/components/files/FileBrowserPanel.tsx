@@ -16,7 +16,7 @@ import { serializeComposerFileLink } from "@t3tools/shared/composerTrigger";
 import { resolveEventKeys } from "@t3tools/shared/keybindingMatching";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Cause from "effect/Cause";
-import { T, useGT, useMessages } from "gt-react";
+import { part, plural, T, useGT, useMessages } from "gt-react";
 import { FileEntryDialog, type EntryPrompt } from "./FileEntryDialog";
 import {
   FilePlus2Icon,
@@ -75,6 +75,7 @@ interface FileBrowserPanelProps {
   selectedPathRevealId: number;
   onOpenFile: (relativePath: string, tabMode?: FileTabMode) => void;
   onOpenFilePreview?: (relativePath: string) => void;
+  onSelectedFilesChange?: (paths: readonly string[]) => void;
   /** Host-folder entries use absolute paths. Avoid full traversal: disable expand-all and search only
    * loaded folders. */
   hostFolder?: boolean;
@@ -210,6 +211,7 @@ export default function FileBrowserPanel({
   selectedPathRevealId,
   onOpenFile,
   onOpenFilePreview,
+  onSelectedFilesChange,
   onRefreshSelectedFile,
   workspaceMutationId,
   hostFolder = false,
@@ -265,6 +267,7 @@ export default function FileBrowserPanel({
   const entryKindsRef = useRef(entryKinds);
   const previousTreePathsRef = useRef<readonly string[] | null>(null);
   const syncingSelectionRef = useRef(false);
+  const selectedFilesRef = useRef<readonly string[]>([]);
   const treeSelectionPathRef = useRef<string | null>(null);
   const handledRevealRef = useRef<{ path: string; revealId: number } | null>(null);
   // Tree path of the revealed row. Folders restored or loaded later insert rows above it, so each
@@ -303,6 +306,9 @@ export default function FileBrowserPanel({
       const fileMenuItems = fileContextMenu.buildItems(fileTarget);
       const isFile = entryKindsRef.current.get(relativePath) === "file";
       const pending = writable && canRemoveEntry?.(panelPath(relativePath)) === false;
+      const selectedFiles = selectedFilesRef.current;
+      const downloadPaths = selectedFiles.includes(item.path) ? selectedFiles : [item.path];
+      const count = downloadPaths.length;
       const canOpenPreview =
         onOpenFilePreview !== undefined && isFile && isMarkdownPreviewFile(relativePath);
       // The app menu owns focus; the tree's outside-click handler would dismiss it before click.
@@ -320,7 +326,15 @@ export default function FileBrowserPanel({
               : []),
             ...fileMenuItems,
             ...(downloadFile && item.kind !== "directory"
-              ? [{ id: "download", label: gt({ context: "verb, saves a file" })`Download` }]
+              ? [
+                  {
+                    id: "download",
+                    label:
+                      count > 1
+                        ? gt`${plural({ count }, { one: part`Download ${{ count }} file`, other: part`Download ${{ count }} files` })}`
+                        : gt({ context: "verb, saves a file" })`Download`,
+                  },
+                ]
               : []),
             ...(copyFile && item.kind !== "directory"
               ? [{ id: "copy-file", label: gt`Copy file` }]
@@ -365,7 +379,7 @@ export default function FileBrowserPanel({
           return;
         }
         if (clicked === "download") {
-          downloadFile?.(cwd, projectPanelPath(relativePath));
+          downloadFile?.(cwd, downloadPaths.map(projectPanelPath));
           return;
         }
         if (clicked === "copy-file") {
@@ -433,6 +447,8 @@ export default function FileBrowserPanel({
     onSelectionChange: (selectedPaths) => {
       // Update drag selection even for reveals so subsequent drags cannot use stale paths.
       dragMention.handleSelectionChange(selectedPaths);
+      selectedFilesRef.current = selectedPaths.filter((path) => !path.endsWith("/"));
+      onSelectedFilesChange?.(selectedFilesRef.current.map(panelPath));
       if (syncingSelectionRef.current) return;
       if (dragMention.isDragInProgress()) {
         return;
@@ -483,6 +499,8 @@ export default function FileBrowserPanel({
     loadingDirectoriesRef.current = loadingDirectories;
     model.setComposition(model.getComposition());
   }, [loadingDirectories, model, symlinkTitles]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the selection lives in the Pierre tree model, which is gone once this panel unmounts
+  useEffect(() => () => onSelectedFilesChange?.([]), [onSelectedFilesChange]);
   const search = useFileTreeSearch(model);
   // Pierre restores the unfiltered tree when a search has no matches.
   const hasNoSearchMatches = search.value.trim().length > 0 && search.matchingPaths.length === 0;

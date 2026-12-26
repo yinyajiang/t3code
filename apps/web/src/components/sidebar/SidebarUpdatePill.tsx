@@ -331,7 +331,10 @@ function SidebarUpdateControl() {
   const everything = useUpdateEverything(localUpdateVersion);
   const checkProviderUpdates = useCheckProviderUpdates();
   const providerCheckFailed = useAtomValue(providerUpdateCheckFailedAtom);
-  const runsEverything = everything.hasUpdates && !isDownloading;
+  // With nothing else to update, the button still opens the dialog that says why a server is behind.
+  const showsRefusalOnly =
+    everything.hasRefusedServer && !everything.hasUpdates && action === "none";
+  const runsEverything = (everything.hasUpdates || showsRefusalOnly) && !isDownloading;
   // A local update alone still confirms through the dialog when it would leave servers behind.
   const confirmsEverything =
     runsEverything ||
@@ -357,7 +360,9 @@ function SidebarUpdateControl() {
       ? getDesktopUpdateIdleTooltip(state, updatesDenial, messages)
       : null;
   const tooltip = runsEverything
-    ? everything.summary
+    ? showsRefusalOnly
+      ? gt`Update available`
+      : everything.summary
     : showUpdateDetails
       ? state
         ? getDesktopUpdateButtonTooltip(state, messages)
