@@ -1,4 +1,11 @@
-export const BUILT_IN_THEME_IDS = ["t3-chat", "grove", "ocean", "ember", "iris"] as const;
+export const BUILT_IN_THEME_IDS = [
+  "t3-chat",
+  "grove",
+  "ocean",
+  "ember",
+  "iris",
+  "codex-desktop",
+] as const;
 
 export const MOBILE_DEFAULT_THEME_ID = "t3-code";
 
@@ -736,12 +743,214 @@ export const IRIS_THEME: ThemeDefinition = {
   sidebarArtwork: true,
 };
 
+export const CODEX_DESKTOP_THEME: ThemeDefinition = {
+  id: "codex-desktop",
+  label: "Codex Desktop",
+  appearance: "light",
+  colors: fillPalette({
+    canvas: "oklch(1 0 0)",
+    chrome: "oklch(0.979129 0 0)",
+    toolbarForeground: "oklch(0.225591 0.006566 258.365)",
+    toolbarBorder: "oklch(0.946105 0 0)",
+    toolbarControl: "oklch(0.964435 0.001327 286.375)",
+    toolbarControlForeground: "oklch(0.225591 0.006566 258.365)",
+    toolbarControlHover: "oklch(0.952413 0.001331 286.374)",
+    surfaceRaised: "oklch(1 0 0)",
+    surfaceOverlay: "oklch(1 0 0)",
+    text: "oklch(0.22664 0.005983 271.146)",
+    textMuted: "oklch(0.648482 0.005682 247.913)",
+    border: "oklch(0.946105 0 0)",
+    input: "oklch(0.946105 0 0)",
+    accent: "oklch(0.527454 0.158992 259.71)",
+    accentForeground: "oklch(1 0 0)",
+    secondaryForeground: "oklch(0.225591 0.006566 258.365)",
+    muted: "oklch(0.964435 0.001327 286.375)",
+    mutedForeground: "oklch(0.648482 0.005682 247.913)",
+    placeholder: "oklch(0.532964 0.009229 253.906)",
+    error: "oklch(0.627117 0.248974 7.734)",
+    errorForeground: "oklch(0.458704 0.169677 3.815)",
+    errorSurface: "oklch(0.942787 0.032076 344.963)",
+    warning: "oklch(0.76859 0.164659 70.08)",
+    warningForeground: "oklch(0.54612 0.143036 48.949)",
+    warningSurface: "oklch(0.962901 0.015297 48.56)",
+    update: "oklch(0.591646 0.217985 0.584)",
+    updateForeground: "oklch(0.494754 0.190937 354.544)",
+    updateSurface: "oklch(0.930264 0.036194 341.45)",
+    accentSurface: "oklch(0.952799 0.0224 260.723)",
+    accentSurfaceForeground: "oklch(0.527454 0.158992 259.71)",
+    messageSurface: "oklch(0.959144 0.01889 248.025)",
+    messageForeground: "oklch(0.273249 0.073055 255.757)",
+    messageAction: "oklch(0.527454 0.158992 259.71)",
+    messageActionHover: "oklch(0.476196 0.144192 259.521)",
+    codeBackground: "oklch(0.979129 0 0)",
+    codeForeground: "oklch(0.225591 0.006566 258.365)",
+    searchMatchBackground: "oklch(0.915 0.11 85)",
+    searchMatchForeground: "oklch(0.216164 0.028283 77.423)",
+    searchMatchActiveBackground: "oklch(0.774202 0.151946 74.331)",
+    searchMatchActiveForeground: "oklch(0.216164 0.028283 77.423)",
+    sidebar: "oklch(0.987891 0.002859 264.542)",
+    sidebarForeground: "oklch(0.225591 0.006566 258.365)",
+    sidebarMutedForeground: "oklch(0.532964 0.009229 253.906)",
+    sidebarControlSurface: "oklch(1 0 0)",
+    sidebarRowHover: "oklch(0.965727 0.005143 247.877)",
+    sidebarRowActive: "oklch(0.950413 0.004201 236.499)",
+    sidebarRowSelected: "oklch(0.950413 0.004201 236.499)",
+    sidebarBorder: "oklch(0.967434 0.001326 286.375)",
+    terminalForeground: "oklch(0.225591 0.006566 258.365)",
+    terminalCursor: "oklch(0.225591 0.006566 258.365)",
+    terminalSelection: "oklch(0.952799 0.0224 260.723)",
+    terminalScrollbar: "oklch(0.851713 0.055822 336.6)",
+    terminalScrollbarHover: "oklch(0.802407 0.090963 345.892)",
+  }),
+  variants: {
+    dark: fillPalette({
+      canvas: "oklch(0.208353 0.002516 247.947)",
+      chrome: "oklch(0.234364 0.002443 247.93)",
+      toolbarBorder: "oklch(0.325037 0 0)",
+      toolbarControl: "oklch(0.289463 0.001795 286.287)",
+      toolbarControlForeground: "oklch(0.946105 0 0)",
+      toolbarControlHover: "oklch(0.309186 0 0)",
+      surfaceRaised: "oklch(0.296529 0.002303 247.903)",
+      surfaceOverlay: "oklch(0.268618 0 0)",
+      text: "oklch(1 0 0)",
+      textMuted: "oklch(0.620488 0.006078 274.914)",
+      border: "oklch(0.325037 0 0)",
+      input: "oklch(0.325037 0 0)",
+      accent: "oklch(0.625513 0.188432 259.456)",
+      accentForeground: "oklch(0.209036 0 0)",
+      secondaryForeground: "oklch(0.946105 0 0)",
+      muted: "oklch(0.289463 0.001795 286.287)",
+      mutedForeground: "oklch(0.620488 0.006078 274.914)",
+      placeholder: "oklch(0.726379 0.005707 286.257)",
+      secondaryLabel: "oklch(0.687949 0.005599 247.907)",
+      error: "oklch(0.458704 0.169677 3.815)",
+      errorForeground: "oklch(0.901233 0.057189 343.694)",
+      errorSurface: "oklch(0.259022 0.04799 340.062)",
+      warning: "oklch(0.76859 0.164659 70.08)",
+      warningForeground: "oklch(0.836861 0.164422 84.429)",
+      warningSurface: "oklch(0.321706 0.036256 60.806)",
+      update: "oklch(0.460685 0.185347 4.099)",
+      updateForeground: "oklch(0.901233 0.057189 343.694)",
+      updateSurface: "oklch(0.256077 0.063004 342.914)",
+      accentSurface: "oklch(0.328898 0.091574 257.81)",
+      accentSurfaceForeground: "oklch(0.98322 0.006827 247.894)",
+      messageSurface: "oklch(0.369573 0.105274 258.345)",
+      messageForeground: "oklch(0.98322 0.006827 247.894)",
+      messageAction: "oklch(0.527454 0.158992 259.71)",
+      messageActionForeground: "oklch(1 0 0)",
+      messageActionHover: "oklch(0.431835 0.126084 258.546)",
+      codeBackground: "oklch(0.309562 0.001765 286.296)",
+      searchMatchBackground: "oklch(0.55 0.1 85)",
+      searchMatchForeground: "oklch(0.970151 0 0)",
+      searchMatchActiveBackground: "oklch(0.774202 0.151946 74.331)",
+      searchMatchActiveForeground: "oklch(0.216164 0.028283 77.423)",
+      sidebar: "oklch(0.234364 0.002443 247.93)",
+      sidebarForeground: "oklch(0.862612 0.006421 255.48)",
+      sidebarMutedForeground: "oklch(0.620488 0.006078 274.914)",
+      sidebarControlSurface: "oklch(0.268618 0 0)",
+      sidebarRowHover: "oklch(0.309186 0 0)",
+      sidebarRowActive: "oklch(0.307568 0.003352 228.894)",
+      sidebarRowSelected: "oklch(0.307568 0.003352 228.894)",
+      sidebarBorder: "oklch(0.255499 0.002391 247.919)",
+      terminalBackground: "oklch(0.209036 0 0)",
+      terminalForeground: "oklch(0.946105 0 0)",
+      terminalCursor: "oklch(0.946105 0 0)",
+      terminalSelection: "oklch(0.347175 0.057254 254.064)",
+      terminalScrollbar: "oklch(0.266817 0.02897 344.461)",
+      terminalScrollbarHover: "oklch(0.360924 0.021469 316.83)",
+    }),
+  },
+  css: `:root, :root.dark {
+ --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+ --font-mono: ui-monospace, "SFMono-Regular", "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+ --codex-ui-weight:430;
+}
+html:root, html:root body, html:root [data-chat-column], html:root :is(button, input, textarea, select, .font-sans, [data-thread-item], [data-slot="sidebar-inner"], [role="menu"], [role="menuitem"], [data-slot="popover-popup"]), [data-slot="sidebar"], [data-settings-page-scroll], [data-chat-header], [data-slot="menu-popup"], [data-slot="dialog-popup"] {
+ font-family: var(--font-sans) !important;
+}
+.chat-markdown, .chat-markdown :is(p,li,td,th), [data-user-message-bubble], [data-user-message-bubble] p, .composer-tiptap, .composer-tiptap p {
+ line-height:1.65 !important;
+}
+html:root :is(pre, code, kbd, samp, .font-mono), .chat-markdown-codeblock :is(pre,code), .chat-markdown code, [data-user-message-bubble] code, html:root code span {
+ font-family:var(--font-mono) !important;
+ line-height:1.55;
+}
+[data-slot="sidebar-inner"] { background-color:var(--sidebar) !important; }
+[data-thread-item] { border-radius:11px !important; }
+[data-slot="input"] { border-radius:8px !important; }
+[data-slot="select-trigger"], [data-slot="switch"] { border-radius:999px !important; }
+[data-user-message-bubble] { border-radius:22px !important; padding-inline:16px !important; padding-block:10px !important; max-width:min(100%, max(70%, 320px)) !important; box-shadow:none !important; }
+[data-slot="composer-host"] { border-radius:22px !important; box-shadow:0 4px 36px #00000008,0 2px 6px #00000006; }
+.chat-markdown-codeblock, [data-slot="menu-popup"], [data-slot="popover-popup"] { border-radius:12px !important; }
+[data-slot="dialog-popup"] { border-radius:16px !important; }
+svg.lucide { stroke-width:1.7; }
+[data-slot="scroll-area-thumb"] { border-radius:999px; }
+@media (prefers-reduced-motion:reduce) {
+ [data-thread-item], [data-slot="button"], [data-slot="switch"], [data-slot="dialog-popup"], [data-slot="popover-popup"] { transition-duration:0s !important; animation-duration:0s !important; }
+}
+[data-slot="sidebar-inner"], [data-slot="sidebar-inner"] :is(button, a, [role="button"], [data-thread-item]), [data-slot="sidebar-inner"] :is(button, a, [role="button"], [data-thread-item]) :is(span, div):not([aria-hidden="true"]) { font-weight:var(--codex-ui-weight) !important; }
+body, input, textarea, [data-settings-page-scroll], [data-thread-details-card], [data-slot="dialog-popup"], [data-slot="popover-popup"], [data-timeline-row-kind] { font-weight:var(--codex-ui-weight) !important; }
+.chat-markdown, [data-user-message-bubble], .composer-tiptap, :is(.chat-markdown, [data-user-message-bubble], .composer-tiptap) :is(p, li, td, blockquote) { font-weight:var(--codex-ui-weight) !important; }
+button, select, label, [role="button"], [role="tab"], [role="menuitem"], [role="option"], [data-slot="button"], [data-slot="menu-popup"], [data-slot="select-trigger"], [data-slot="tooltip-popup"], [data-timeline-row-kind="work"] { font-weight:500 !important; }
+[data-chat-header] { font-weight:500 !important; }
+[data-chat-header] [role="heading"], [role="heading"], h1, h2, h3, h4, h5, h6, th, strong, b, .chat-markdown :is(h1,h2,h3,h4,h5,h6,strong,b,th) { font-weight:600 !important; }
+pre, code, kbd, samp, .chat-markdown-codeblock pre, .chat-markdown code, [data-user-message-bubble] code { font-weight:400 !important; }
+h1 [data-draft-project-trigger] {
+ font-size:inherit !important;
+ font-weight:inherit !important;
+ line-height:inherit !important;
+}
+html:root .chat-markdown :is(a[href], [role="link"], [data-file-link-reveal]) {
+ color:var(--app-theme-accent) !important;
+}
+@media (min-width: 48rem) {
+ [data-slot="sidebar"][data-side="left"][data-state="expanded"] [data-slot="sidebar-container"]::after {
+  content:"";
+  position:absolute;
+  pointer-events:none;
+  top:0;
+  left:100%;
+  width:13px;
+  bottom:0;
+  --corner-stops:transparent 11.75px, var(--sidebar-border) 12.25px 12.75px, var(--sidebar) 13.25px;
+  background:
+   radial-gradient(circle at bottom right, var(--corner-stops)) top / 100% 13px no-repeat,
+   radial-gradient(circle at top right, var(--corner-stops)) bottom / 100% 13px no-repeat;
+ }
+}
+html:root [data-slot="sidebar-container"] { border-color:var(--sidebar-border) !important; }
+html:root [data-slot="composer-host"] {
+ --contrast-placeholder:var(--placeholder);
+}
+[data-timeline-row-kind] button svg.lucide,
+[data-slot="composer-host"] button svg.lucide,
+[data-slot="sidebar-inner"] button:not([data-thread-item]) svg.lucide { stroke-width:1.5; }
+html:root[data-chat-width="wide"] [data-chat-column] {
+ --chat-content-max-width:clamp(764px, 38.2vw, 1008px);
+}
+html:root [data-message-role="assistant"] .chat-markdown { color:var(--foreground) !important; }
+html:root.dark [data-slot="composer-host"] {
+ --chat-composer-contrast-outline:var(--input);
+ background-color:var(--surface-raised) !important;
+ border-color:var(--input) !important;
+}
+html:root.dark [data-thread-details-card] { background-color:var(--popover) !important; }
+html:root.dark .chat-markdown :not(pre) > code { background-color:var(--code-background) !important; }
+html:root.dark [data-slot="composer-shell"]::before,
+html:root.dark [data-slot="composer-host"]::before {
+ background-color:var(--surface-raised) !important;
+ border-radius:22px !important;
+}
+`,
+};
+
 export const BUILT_IN_THEMES: ReadonlyArray<ThemeDefinition> = [
   T3_CHAT_THEME,
   GROVE_THEME,
   OCEAN_THEME,
   EMBER_THEME,
   IRIS_THEME,
+  CODEX_DESKTOP_THEME,
 ];
 
 export function getThemeColorsForAppearance(

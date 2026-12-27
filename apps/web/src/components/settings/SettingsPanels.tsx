@@ -1244,7 +1244,7 @@ export function GeneralSettingsPanel() {
         ) : null}
       </SettingsSection>
 
-      <SettingsSection id="display" title={gt`Display`}>
+      <SettingsSection id="files" title={gt`Files`}>
         <SettingsRow
           {...setting("notebook-directory")}
           devicePreference
@@ -1283,6 +1283,9 @@ export function GeneralSettingsPanel() {
             />
           }
         />
+      </SettingsSection>
+
+      <SettingsSection id="display" title={gt`Display`}>
         <SettingsRow
           {...setting("usage-limits-show-used")}
           description={

@@ -48,7 +48,6 @@ import {
   CheckIcon,
   CircleAlertIcon,
   CircleCheckIcon,
-  CloudIcon,
   CircleDashedIcon,
   CircleDotDashedIcon,
   ClockIcon,
@@ -56,6 +55,7 @@ import {
   GitBranchIcon,
   PinIcon,
   PinOffIcon,
+  ScreenShareIcon,
   SquarePenIcon,
   TerminalIcon,
   Undo2Icon,
@@ -1601,7 +1601,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     variant !== "outline" &&
     !sortable?.isDragging &&
     !snoozeMenuOpen ? (
-      <CloudIcon
+      <ScreenShareIcon
         role="img"
         aria-label={gt({ context: "machine location" })`Remote`}
         className="size-3.5 shrink-0 text-info-foreground group-any-hover/sidebar-row:hidden group-has-[button:focus-visible]/sidebar-row:hidden"
