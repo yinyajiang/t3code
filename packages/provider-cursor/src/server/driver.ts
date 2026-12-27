@@ -1,3 +1,4 @@
+import { withProviderCommandProxy } from "@t3tools/provider-core/server/instanceEnvironment";
 import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import { ProviderSetupError } from "@t3tools/contracts/providerSetup";
 import type { ServerProviderModel } from "@t3tools/contracts/server";
@@ -260,7 +261,7 @@ export const CursorDriver: ProviderDriver<
         checkCursorProviderStatus(
           effectiveConfig,
           {
-            ...processEnv,
+            ...withProviderCommandProxy(processEnv),
             CURSOR_API_KEY: apiKey,
           },
           auth.usesApiKey ? "api-key" : "browser",

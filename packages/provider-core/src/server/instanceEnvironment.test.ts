@@ -10,6 +10,8 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import {
   mergeProviderInstanceEnvironment,
   providerLaunchEnvironment,
+  setProviderCommandProxy,
+  withProviderCommandProxy,
   withVendorCliInstallPath,
 } from "./instanceEnvironment.ts";
 
@@ -184,6 +186,59 @@ describe("mergeProviderInstanceEnvironment", () => {
       });
     }),
   );
+});
+
+describe("withProviderCommandProxy", () => {
+  const httpProxy = "http://127.0.0.1:8001";
+  const httpsProxy = "https://127.0.0.1:8002";
+
+  it("keeps a single Windows spelling and skips undefined values when selecting overrides", () => {
+    const base = {
+      HTTP_PROXY: undefined,
+      Http_Proxy: "http://mine",
+      http_proxy: "http://other",
+      Https_Proxy: undefined,
+      No_Proxy: "internal.test",
+      no_proxy: "*",
+      ALL_PROXY: undefined,
+    };
+    setProviderCommandProxy({ httpProxy, httpsProxy }, "win32");
+    try {
+      expect(withProviderCommandProxy(base)).toStrictEqual({
+        HTTP_PROXY: "http://mine",
+        HTTPS_PROXY: httpsProxy,
+        NO_PROXY: "internal.test,127.0.0.1,localhost,::1",
+        ALL_PROXY: undefined,
+      });
+      expect(base.No_Proxy).toBe("internal.test");
+    } finally {
+      setProviderCommandProxy({}, "win32");
+    }
+  });
+
+  it("fills undefined settings, preserves empty overrides and only forwards HTTP(S) defaults", () => {
+    const socks = "socks5://localhost:1080";
+    const base = { ALL_PROXY: undefined, HTTP_PROXY: undefined, https_proxy: "" };
+    setProviderCommandProxy({ httpProxy, httpsProxy }, "darwin");
+    try {
+      const result = withProviderCommandProxy(base);
+      expect(result.HTTP_PROXY).toBe(httpProxy);
+      expect(result.http_proxy).toBe(httpProxy);
+      expect(result.https_proxy).toBe("");
+      expect(result.HTTPS_PROXY).toBeUndefined();
+      expect(withProviderCommandProxy({ ALL_PROXY: "" })).toEqual({ ALL_PROXY: "" });
+      setProviderCommandProxy({ httpProxy: socks, httpsProxy }, "linux");
+      const mixed = withProviderCommandProxy({});
+      expect(mixed.HTTP_PROXY).toBeUndefined();
+      expect(mixed.http_proxy).toBeUndefined();
+      expect(mixed.HTTPS_PROXY).toBe(httpsProxy);
+      expect(withProviderCommandProxy({ http_proxy: socks }).http_proxy).toBe(socks);
+      setProviderCommandProxy({ httpProxy: socks, httpsProxy: socks }, "linux");
+      expect(withProviderCommandProxy(base)).toBe(base);
+    } finally {
+      setProviderCommandProxy({}, "linux");
+    }
+  });
 });
 
 it.effect("keeps local MCP requests off proxies while preserving provider exclusions", () =>

@@ -11,6 +11,7 @@ import type {
   ServerProviderUpdateRequiredModel,
   ServerProviderState,
 } from "@t3tools/contracts/server";
+import { withProviderCommandProxy } from "./instanceEnvironment.ts";
 import * as Effect from "effect/Effect";
 import * as PlatformError from "effect/PlatformError";
 import * as Schema from "effect/Schema";
@@ -133,7 +134,7 @@ export function isCommandMissingCause(error: unknown): boolean {
  * Sessions and user-started commands keep the plain environment, so mise still installs there.
  */
 export function providerProbeEnvironment(environment: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  return { ...environment, MISE_OFFLINE: "1" };
+  return { ...withProviderCommandProxy(environment), MISE_OFFLINE: "1" };
 }
 
 // A timed-out probe interrupts the child with SIGTERM and then waits for it to exit,

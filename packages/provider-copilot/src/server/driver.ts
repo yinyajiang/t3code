@@ -1,3 +1,4 @@
+import { withProviderCommandProxy } from "@t3tools/provider-core/server/instanceEnvironment";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import {
   defaultProviderContinuationIdentity,
@@ -201,7 +202,7 @@ export const CopilotDriver: ProviderDriver<CopilotSettings, CopilotDriverEnv, Pa
       instanceId,
       usesOwnToken,
       binaryPath: settings.binaryPath,
-      environment: processEnv,
+      environment: withProviderCommandProxy(processEnv),
       cwd: probeCwd,
       onChanged: snapshot.refresh.pipe(Effect.ignore),
     });

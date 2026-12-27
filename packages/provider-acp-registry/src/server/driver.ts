@@ -34,7 +34,10 @@ import { acpSelectionTransition } from "@t3tools/provider-core/server/selectionT
 import type { AcpRegistryAdapterDriverEnv } from "./adapter.ts";
 import { ProviderDriverError } from "@t3tools/provider-core/server/errors";
 import { makeManagedServerProvider } from "@t3tools/provider-core/server/managedProvider";
-import { providerLaunchEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
+import {
+  providerLaunchEnvironment,
+  withProviderCommandProxy,
+} from "@t3tools/provider-core/server/instanceEnvironment";
 import {
   defaultProviderContinuationIdentity,
   type ProviderDriver,
@@ -1288,7 +1291,7 @@ export const AcpRegistryDriver: ProviderDriver<AcpRegistrySettings, AcpRegistryD
       instanceId,
       settings: effectiveConfig,
       cwd: host.paths.cwd,
-      environment: processEnvironment,
+      environment: withProviderCommandProxy(processEnvironment),
       onChanged: (authenticated) =>
         confirmedAuthentication
           .set(authenticated)

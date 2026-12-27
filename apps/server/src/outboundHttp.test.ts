@@ -1,3 +1,5 @@
+import { withProviderCommandProxy } from "@t3tools/provider-core/server/instanceEnvironment";
+import { providerProbeEnvironment } from "@t3tools/provider-core/server/snapshotProbe";
 import * as NodeHttp2 from "node:http2";
 import * as NodeNet from "node:net";
 import * as NodeTls from "node:tls";
@@ -74,8 +76,38 @@ describe("installDesktopSystemProxy", () => {
   it("leaves an enabled environment dispatcher untouched before constructing agents", () => {
     const env = new Undici.EnvHttpProxyAgent();
     Undici.setGlobalDispatcher(env);
-    installDesktopSystemProxy({ httpProxy: "invalid proxy URL" });
+    installDesktopSystemProxy({ httpProxy: "invalid proxy URL" }, "linux");
     expect(Undici.getGlobalDispatcher()).toBe(env);
+  });
+
+  it("passes the desktop proxy to provider commands without changing their parent environment", () => {
+    const httpProxy = "http://127.0.0.1:8001";
+    const httpsProxy = "http://127.0.0.1:8002";
+    const base = { no_proxy: "internal.test" };
+    Undici.setGlobalDispatcher(new Undici.Agent());
+    installDesktopSystemProxy({ httpProxy, httpsProxy }, "linux");
+    try {
+      expect(providerProbeEnvironment(base)).toMatchObject({
+        HTTP_PROXY: httpProxy,
+        http_proxy: httpProxy,
+        HTTPS_PROXY: httpsProxy,
+        https_proxy: httpsProxy,
+        NO_PROXY: "internal.test,127.0.0.1,localhost,::1",
+        no_proxy: "internal.test,127.0.0.1,localhost,::1",
+        MISE_OFFLINE: "1",
+      });
+      expect(base).toEqual({ no_proxy: "internal.test" });
+      const custom = withProviderCommandProxy({ https_proxy: "http://custom", NO_PROXY: "*" });
+      expect(custom.https_proxy).toBe("http://custom");
+      expect(custom.HTTPS_PROXY).toBeUndefined();
+      expect(custom.no_proxy).toBe("*");
+      expect(withProviderCommandProxy({ ALL_PROXY: "socks5://custom" })).toEqual({
+        ALL_PROXY: "socks5://custom",
+      });
+    } finally {
+      installDesktopSystemProxy({}, "linux");
+    }
+    expect(withProviderCommandProxy(base)).toBe(base);
   });
 
   it("routes public requests by scheme and leaves loopback direct", async () => {
@@ -95,7 +127,7 @@ describe("installDesktopSystemProxy", () => {
     const address = (proxy: NodeNet.Server) =>
       `http://127.0.0.1:${(proxy.address() as NodeNet.AddressInfo).port}`;
     Undici.setGlobalDispatcher(new Undici.Agent());
-    installDesktopSystemProxy({ httpProxy: address(http), httpsProxy: address(https) });
+    installDesktopSystemProxy({ httpProxy: address(http), httpsProxy: address(https) }, "linux");
     try {
       for (const scheme of ["http", "https"]) {
         await expect(Undici.request(`${scheme}://test.invalid/`)).rejects.toThrow();
@@ -103,7 +135,7 @@ describe("installDesktopSystemProxy", () => {
       expect(await versionViaGlobalDispatcher()).toBe("1.1");
       expect(seen).toEqual(["http", "https"]);
     } finally {
-      installDesktopSystemProxy({});
+      installDesktopSystemProxy({}, "linux");
     }
   });
 });

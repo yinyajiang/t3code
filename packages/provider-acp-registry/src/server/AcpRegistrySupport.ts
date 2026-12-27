@@ -49,6 +49,7 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { collectUint8StreamText } from "@t3tools/provider-core/server/collectStreamText";
+import { withProviderCommandProxy } from "@t3tools/provider-core/server/instanceEnvironment";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
@@ -1274,7 +1275,7 @@ export const makeAcpRegistryCatalog = Effect.fn("AcpRegistryCatalog.make")(funct
       const child = yield* spawner.spawn(
         ChildProcess.make(resolved.command, resolved.args, {
           ...(options.cwd ? { cwd: options.cwd } : {}),
-          ...(options.env === undefined ? {} : { env: options.env }),
+          ...(options.env === undefined ? {} : { env: withProviderCommandProxy(options.env) }),
           shell: resolved.shell,
         }),
       );

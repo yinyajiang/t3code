@@ -22,6 +22,7 @@ import * as Config from "effect/Config";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
+import { withProviderCommandProxy } from "./instanceEnvironment.ts";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
@@ -426,7 +427,10 @@ const runProbe = Effect.fn("runProbe")(function* (
 ) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   // Callers may pass only PATH, so the server's AppImage runtime is removed here.
-  const probeEnv = { ...stripAppImageRuntimeEnv(yield* HostProcess.Environment), ...env };
+  const probeEnv = withProviderCommandProxy({
+    ...stripAppImageRuntimeEnv(yield* HostProcess.Environment),
+    ...env,
+  });
   const collect = Effect.gen(function* () {
     // Windows package managers are `.cmd` shims that need the shell.
     const resolved = yield* resolveSpawnCommand(command, args, { env: probeEnv, extendEnv: true });

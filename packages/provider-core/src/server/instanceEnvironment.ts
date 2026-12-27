@@ -1,3 +1,4 @@
+import type { DesktopProxy } from "@t3tools/contracts/desktopBootstrap";
 import type { ProviderInstanceEnvironment } from "@t3tools/contracts/providerInstance";
 import { stripAppImageRuntimeEnv } from "@t3tools/shared/appImageRuntimeEnv";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -80,21 +81,66 @@ function withLoopbackExclusions(value: string | undefined) {
   return [...new Set([...entries, "127.0.0.1", "localhost", "::1"])].join(",");
 }
 
+// Node keeps the first spelling in sort order when spawning a Windows process.
+function normalizeWindowsKey(env: NodeJS.ProcessEnv, name: string) {
+  const keys = Object.keys(env)
+    .filter((key) => key.toUpperCase() === name)
+    .sort();
+  const value = keys.map((key) => env[key]).find((entry) => entry !== undefined);
+  for (const key of keys) delete env[key];
+  if (value !== undefined) env[name] = value;
+}
+
+function withLocalBypass(env: NodeJS.ProcessEnv, windows: boolean) {
+  const result = { ...env };
+  if (windows) {
+    normalizeWindowsKey(result, "NO_PROXY");
+    result.NO_PROXY = withLoopbackExclusions(result.NO_PROXY);
+  } else {
+    result.NO_PROXY = withLoopbackExclusions(env.NO_PROXY ?? env.no_proxy);
+    result.no_proxy = withLoopbackExclusions(env.no_proxy ?? env.NO_PROXY);
+  }
+  return result;
+}
+
+// Keep desktop defaults out of process.env: terminals and agent sessions inherit it too.
+let commandProxy:
+  | { windows: boolean; http: string | undefined; https: string | undefined }
+  | undefined;
+
+export function setProviderCommandProxy(proxy: DesktopProxy, platform: NodeJS.Platform) {
+  // Some provider CLIs cannot start with a SOCKS proxy unless optional modules are installed.
+  const supported = (url: string | undefined) =>
+    url && /^https?:\/\//i.test(url) ? url : undefined;
+  const http = supported(proxy.httpProxy);
+  const https = supported(proxy.httpsProxy);
+  commandProxy = http || https ? { windows: platform === "win32", http, https } : undefined;
+}
+
+export function withProviderCommandProxy(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  if (!commandProxy) return env;
+  const { windows, http, https } = commandProxy;
+  if (Object.keys(env).some((key) => key.toUpperCase() === "ALL_PROXY" && env[key] !== undefined))
+    return env;
+  const result = withLocalBypass(env, windows);
+  for (const [key, url] of [
+    ["HTTP_PROXY", http],
+    ["HTTPS_PROXY", https],
+  ] as const) {
+    if (windows) normalizeWindowsKey(result, key);
+    const lower = key.toLowerCase();
+    if (!url || result[key] !== undefined || result[lower] !== undefined) continue;
+    result[key] = url;
+    // curl only accepts lowercase http_proxy on case-sensitive platforms.
+    if (!windows) result[lower] = url;
+  }
+  return result;
+}
+
 export const providerLaunchEnvironment = Effect.fnUntraced(function* (
   environment: ProviderInstanceEnvironment | undefined,
   baseEnv: NodeJS.ProcessEnv = process.env,
 ) {
   const env = yield* mergeProviderInstanceEnvironment(environment, baseEnv);
-  const launchEnv: NodeJS.ProcessEnv = { ...env };
-  if ((yield* HostProcess.Platform) === "win32") {
-    const keys = Object.keys(env)
-      .filter((key) => key.toUpperCase() === "NO_PROXY")
-      .sort();
-    for (const key of keys) delete launchEnv[key];
-    launchEnv.NO_PROXY = withLoopbackExclusions(keys[0] ? env[keys[0]] : undefined);
-  } else {
-    launchEnv.NO_PROXY = withLoopbackExclusions(env.NO_PROXY ?? env.no_proxy);
-    launchEnv.no_proxy = withLoopbackExclusions(env.no_proxy ?? env.NO_PROXY);
-  }
-  return launchEnv;
+  return withLocalBypass(env, (yield* HostProcess.Platform) === "win32");
 });

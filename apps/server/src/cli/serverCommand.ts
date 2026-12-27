@@ -77,7 +77,7 @@ const runServerCommand = Effect.fnUntraced(
       awaitServiceLauncherStop().pipe(Effect.andThen(Effect.interrupt)),
     );
     if (config.mode !== "desktop" || config.desktopBootstrapToken === undefined) return yield* run;
-    if (config.desktopProxy !== undefined) installDesktopSystemProxy(config.desktopProxy);
+    if (config.desktopProxy !== undefined) installDesktopSystemProxy(config.desktopProxy, platform);
     return yield* stopOnLauncherLoss(run).pipe(
       Effect.catchTags({
         MigrationError: (cause) =>

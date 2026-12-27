@@ -58,6 +58,7 @@ import type { ProviderDriver, ProviderInstance } from "@t3tools/provider-core/se
 import { withInstanceIdentity } from "@t3tools/provider-core/server/instanceIdentity";
 import {
   providerLaunchEnvironment,
+  withProviderCommandProxy,
   withVendorCliInstallPath,
 } from "@t3tools/provider-core/server/instanceEnvironment";
 import {
@@ -411,7 +412,7 @@ export const CodexDriver: ProviderDriver<
         binaryPath: effectiveConfig.binaryPath,
         homePath: effectiveConfig.homePath,
         launchArgs: resolveCodexLaunchArgs(effectiveConfig.launchArgs, processEnv),
-        environment: processEnv,
+        environment: withProviderCommandProxy(processEnv),
       },
       onChanged: codexHelper.invalidateAll.pipe(
         Effect.andThen(snapshot.refresh),

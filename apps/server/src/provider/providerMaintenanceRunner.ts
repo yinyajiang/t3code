@@ -1,3 +1,4 @@
+import { withProviderCommandProxy } from "@t3tools/provider-core/server/instanceEnvironment";
 import {
   defaultInstanceIdForDriver,
   ProviderDriverKind,
@@ -132,10 +133,10 @@ const runProviderMaintenanceCommandWithSpawner = Effect.fn("ProviderMaintenanceR
       function* () {
         // Native updaters pass no env or a single variable, so the server's AppImage runtime is
         // removed here rather than trusted to the caller.
-        const environment = {
+        const environment = withProviderCommandProxy({
           ...stripAppImageRuntimeEnv(yield* HostProcess.Environment),
           ...input.env,
-        };
+        });
         if (input.homebrew && environment.HOMEBREW_CURLRC === undefined) {
           // Let curl fail a stalled fetch while Homebrew still owns the install and its locks.
           environment.HOMEBREW_CURLRC = yield* Effect.gen(function* () {
@@ -356,6 +357,14 @@ function failureMessage(result: ProviderMaintenanceCommandResult): string {
       : "Update command failed";
   const reason = failureReason(result);
   return reason ? `${summary}: ${reason}` : `${summary}.`;
+}
+
+function outdatedMessage(result: ProviderMaintenanceCommandResult): string {
+  // A vendor's curl | sh pipeline can report the empty shell's success after a failed download.
+  const code = /^curl: \((\d+)\)/m.exec(result.stderr)?.[1];
+  return code
+    ? `The provider is still outdated. The download failed (curl error ${code}). Check your connection and proxy settings.`
+    : "Update command completed, but T3 Code still detects an outdated provider version.";
 }
 
 function isOutdatedProvider(provider: ServerProvider | undefined): boolean {
@@ -879,7 +888,7 @@ export const make = Effect.fn("ProviderMaintenanceRunner.make")(function* () {
                     ? `Update command completed, but the provider cannot start: ${startupFailure.trim()}`
                     : "Update command completed, but T3 Code could not verify the provider version."
                   : stillOutdated
-                    ? "Update command completed, but T3 Code still detects an outdated provider version."
+                    ? outdatedMessage(result)
                     : needsOpenCodeServerRestart(verifiedProviders)
                       ? OPENCODE_SERVER_RESTART_MESSAGE
                       : "Provider updated.",

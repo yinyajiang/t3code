@@ -26,6 +26,7 @@ import * as ProviderRegistry from "./ProviderRegistry.ts";
 import * as VendorCliInstallation from "./VendorCliInstallation.ts";
 import {
   mergeProviderInstanceEnvironment,
+  withProviderCommandProxy,
   withVendorCliInstallPath,
 } from "@t3tools/provider-core/server/instanceEnvironment";
 
@@ -222,7 +223,7 @@ const make = Effect.fn("makeProviderInstallation")(function* () {
       });
     // The vendor scripts install into these folders, so their verify step must look there too.
     const env = yield* withVendorCliInstallPath(
-      yield* mergeProviderInstanceEnvironment(entry?.environment),
+      withProviderCommandProxy(yield* mergeProviderInstanceEnvironment(entry?.environment)),
     );
     if (driver === CODEX) {
       const config = yield* decodeCodexSettings(entry?.config ?? {}).pipe(

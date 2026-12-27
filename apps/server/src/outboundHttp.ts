@@ -5,6 +5,7 @@ import * as NodeNet from "node:net";
 import * as NodeTls from "node:tls";
 
 import type { DesktopProxy } from "@t3tools/contracts/desktopBootstrap";
+import { setProviderCommandProxy } from "@t3tools/provider-core/server/instanceEnvironment";
 import { isPrivateNetworkHost } from "@t3tools/shared/hostClassification";
 import type * as Undici from "undici";
 
@@ -53,7 +54,8 @@ let desktopAgents:
   | { http: Undici.Dispatcher | undefined; https: Undici.Dispatcher | undefined }
   | undefined;
 
-export function installDesktopSystemProxy({ httpProxy, httpsProxy }: DesktopProxy): void {
+export function installDesktopSystemProxy(proxy: DesktopProxy, platform: NodeJS.Platform): void {
+  const { httpProxy, httpsProxy } = proxy;
   const undici = loadUndici();
   if (usesEnvProxy(undici)) return;
   const makeAgent = (uri: string | undefined) =>
@@ -66,6 +68,7 @@ export function installDesktopSystemProxy({ httpProxy, httpsProxy }: DesktopProx
       : undefined;
   const http = makeAgent(httpProxy);
   const https = httpsProxy === httpProxy ? http : makeAgent(httpsProxy);
+  setProviderCommandProxy(proxy, platform);
   desktopAgents = http || https ? { http, https } : undefined;
   installHttp1FetchDispatcher();
 }

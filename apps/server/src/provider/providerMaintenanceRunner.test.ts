@@ -26,6 +26,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import { setProviderCommandProxy } from "@t3tools/provider-core/server/instanceEnvironment";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { SpawnExecutableResolution } from "@t3tools/shared/shell";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
@@ -873,6 +874,43 @@ describe("providerMaintenanceRunner", () => {
             layerNonWindowsPlatform,
             layerLatestVersionHttpClient("1.0.0"),
             layerMockSpawner(() => ({ stdout, stderr, code })),
+          ),
+        ),
+      ),
+  );
+
+  it.effect(
+    "passes desktop proxy settings to the updater and reports a masked download failure",
+    () =>
+      Effect.gen(function* () {
+        const httpsProxy = "http://localhost:8123";
+        const { registry } = yield* makeRegistry({
+          ...baseProvider,
+          installed: true,
+          version: "0.1.0",
+        });
+        const updater = yield* makeTestRunner(registry);
+        yield* Effect.acquireRelease(
+          Effect.sync(() => setProviderCommandProxy({ httpsProxy }, "linux")),
+          () => Effect.sync(() => setProviderCommandProxy({}, "linux")),
+        );
+        const result = yield* updater.updateProvider(CODEX_DRIVER);
+        const state = result.providers[0]?.updateState;
+        assert.strictEqual(state?.status, "unchanged");
+        assert.include(state?.message ?? "", "curl error 28");
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(
+          Layer.mergeAll(
+            layerNonWindowsPlatform,
+            Layer.succeed(HostProcess.Environment, {}),
+            layerLatestVersionHttpClient("9.9.9"),
+            layerMockSpawner((_command, _args, { env }) => {
+              assert.strictEqual(env?.HTTPS_PROXY, "http://localhost:8123");
+              assert.strictEqual(env?.https_proxy, env?.HTTPS_PROXY);
+              assert.strictEqual(env?.HTTP_PROXY, undefined);
+              return { stderr: "curl: (28) Failed to connect\nUpdate ran successfully!" };
+            }),
           ),
         ),
       ),
