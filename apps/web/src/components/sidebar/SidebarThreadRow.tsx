@@ -1558,7 +1558,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
 
   const isClientHost = useIsClientHostEnvironment(thread.environmentId);
   const shows = (id: SidebarRowItemId) => !props.layout.hidden.some((token) => token.id === id);
-  const isFolderRow = variant === "folder" || variant === "folder-multiline";
   const environmentIcon = (
     <EnvironmentMachineIcon
       aria-hidden
@@ -1596,21 +1595,18 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         {environmentIcon}
       </SharedTooltipTrigger>
     );
-  const remoteIndicator =
-    !isClientHost && !props.preview && variant !== "outline" ? (
+  const trailingRemoteIndicator =
+    !isClientHost &&
+    !props.preview &&
+    variant !== "outline" &&
+    !sortable?.isDragging &&
+    !snoozeMenuOpen ? (
       <CloudIcon
         role="img"
         aria-label={gt({ context: "machine location" })`Remote`}
-        className={cn(
-          "size-3.5 shrink-0 text-info-foreground",
-          isFolderRow
-            ? "-ms-5 -me-1"
-            : "group-any-hover/sidebar-row:hidden group-has-[button:focus-visible]/sidebar-row:hidden",
-        )}
+        className="size-3.5 shrink-0 text-info-foreground group-any-hover/sidebar-row:hidden group-has-[button:focus-visible]/sidebar-row:hidden"
       />
     ) : null;
-  const trailingRemoteIndicator =
-    !isFolderRow && !sortable?.isDragging && !snoozeMenuOpen ? remoteIndicator : null;
   const worktreePath = props.project?.isScratch
     ? null
     : checkoutThread.worktreePath?.trim() || null;
@@ -2033,7 +2029,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               </span>
             )}
             {outline && shows("projectIcon") ? projectFavicon : null}
-            {isFolderRow ? remoteIndicator : null}
             {draftIndicator}
             {title}
             {outline ? (
