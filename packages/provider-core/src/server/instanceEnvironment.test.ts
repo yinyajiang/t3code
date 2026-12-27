@@ -192,6 +192,32 @@ describe("withProviderCommandProxy", () => {
   const httpProxy = "http://127.0.0.1:8001";
   const httpsProxy = "https://127.0.0.1:8002";
 
+  it.effect(
+    "routes provider sessions and text generation without changing the host or overriding instance settings",
+    () =>
+      Effect.gen(function* () {
+        const host = { PATH: "/bin" };
+        yield* Effect.acquireRelease(
+          Effect.sync(() => setProviderCommandProxy({ httpProxy, httpsProxy }, "darwin")),
+          () => Effect.sync(() => setProviderCommandProxy({}, "darwin")),
+        );
+        const launch = yield* providerLaunchEnvironment(undefined, host);
+        expect(launch).toMatchObject({
+          HTTP_PROXY: httpProxy,
+          https_proxy: httpsProxy,
+          NO_PROXY: "127.0.0.1,localhost,::1",
+        });
+        const override = yield* providerLaunchEnvironment(
+          [{ name: "HTTPS_PROXY", value: "http://custom", sensitive: false }],
+          host,
+        );
+        expect(override.HTTPS_PROXY).toBe("http://custom");
+        expect(override.https_proxy).toBeUndefined();
+        expect(host).toEqual({ PATH: "/bin" });
+        expect(yield* mergeProviderInstanceEnvironment(undefined, host)).toEqual(host);
+      }).pipe(Effect.scoped, Effect.provideService(HostProcess.Platform, "darwin")),
+  );
+
   it("keeps a single Windows spelling and skips undefined values when selecting overrides", () => {
     const base = {
       HTTP_PROXY: undefined,

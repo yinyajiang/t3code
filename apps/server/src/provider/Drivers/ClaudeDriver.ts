@@ -1,4 +1,3 @@
-import { withProviderCommandProxy } from "@t3tools/provider-core/server/instanceEnvironment";
 import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import { ClaudeSettings } from "@t3tools/contracts/settings";
@@ -458,9 +457,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
       instanceId,
       credentialKey: continuationGroupKey,
       binaryPath: effectiveConfig.binaryPath,
-      environment: withProviderCommandProxy(
-        yield* makeClaudeEnvironment(effectiveConfig, processEnv),
-      ),
+      environment: yield* makeClaudeEnvironment(effectiveConfig, processEnv),
       onChanged: Cache.invalidateAll(capabilitiesProbeCache).pipe(
         Effect.andThen(snapshot.refresh),
         Effect.ignore,

@@ -15,6 +15,7 @@ import {
   ignoreMacosTypeOfServiceEinval,
   installDesktopSystemProxy,
   installHttp1FetchDispatcher,
+  installServerEnvironmentProxy,
   trustSystemCertificates,
 } from "./outboundHttp.ts";
 
@@ -110,34 +111,44 @@ describe("installDesktopSystemProxy", () => {
     expect(withProviderCommandProxy(base)).toBe(base);
   });
 
-  it("routes public requests by scheme and leaves loopback direct", async () => {
-    const seen: string[] = [];
-    const listen = async (scheme: string) => {
-      const proxy = NodeNet.createServer((socket) => {
-        socket.once("data", () => {
-          seen.push(scheme);
-          socket.destroy();
+  it.each(["desktop", "service"])(
+    "%s routes public requests by scheme and leaves loopback direct",
+    async (mode) => {
+      const seen: string[] = [];
+      const listen = async (scheme: string) => {
+        const proxy = NodeNet.createServer((socket) => {
+          socket.once("data", () => {
+            seen.push(scheme);
+            socket.destroy();
+          });
         });
-      });
-      await new Promise<void>((resolve) => proxy.listen(0, "127.0.0.1", resolve));
-      return proxy;
-    };
-    await using http = await listen("http");
-    await using https = await listen("https");
-    const address = (proxy: NodeNet.Server) =>
-      `http://127.0.0.1:${(proxy.address() as NodeNet.AddressInfo).port}`;
-    Undici.setGlobalDispatcher(new Undici.Agent());
-    installDesktopSystemProxy({ httpProxy: address(http), httpsProxy: address(https) }, "linux");
-    try {
-      for (const scheme of ["http", "https"]) {
-        await expect(Undici.request(`${scheme}://test.invalid/`)).rejects.toThrow();
+        await new Promise<void>((resolve) => proxy.listen(0, "127.0.0.1", resolve));
+        return proxy;
+      };
+      await using http = await listen("http");
+      await using https = await listen("https");
+      const address = (proxy: NodeNet.Server) =>
+        `http://127.0.0.1:${(proxy.address() as NodeNet.AddressInfo).port}`;
+      Undici.setGlobalDispatcher(new Undici.Agent());
+      if (mode === "desktop") {
+        installDesktopSystemProxy(
+          { httpProxy: address(http), httpsProxy: address(https) },
+          "linux",
+        );
+      } else {
+        installServerEnvironmentProxy({ HTTP_PROXY: address(http), HTTPS_PROXY: address(https) });
       }
-      expect(await versionViaGlobalDispatcher()).toBe("1.1");
-      expect(seen).toEqual(["http", "https"]);
-    } finally {
-      installDesktopSystemProxy({}, "linux");
-    }
-  });
+      try {
+        for (const scheme of ["http", "https"]) {
+          await expect(Undici.request(`${scheme}://test.invalid/`)).rejects.toThrow();
+        }
+        expect(await versionViaGlobalDispatcher()).toBe("1.1");
+        expect(seen).toEqual(["http", "https"]);
+      } finally {
+        installDesktopSystemProxy({}, "linux");
+      }
+    },
+  );
 });
 
 describe("installHttp1FetchDispatcher", () => {

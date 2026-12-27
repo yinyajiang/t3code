@@ -13,7 +13,7 @@ import * as CliError from "effect/cli/CliError";
 import { awaitServiceLauncherStop } from "../cloud/serviceLauncherClient.ts";
 import * as ServerConfig from "../config.ts";
 import { stopOnLauncherLoss } from "../launcherWatch.ts";
-import { installDesktopSystemProxy } from "../outboundHttp.ts";
+import { installDesktopSystemProxy, installServerEnvironmentProxy } from "../outboundHttp.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import { runServer } from "../serverStartup.ts";
 import * as AutomaticPort from "./automaticPort.ts";
@@ -76,8 +76,22 @@ const runServerCommand = Effect.fnUntraced(
       ),
       awaitServiceLauncherStop().pipe(Effect.andThen(Effect.interrupt)),
     );
+    if (config.desktopProxy?.httpProxy || config.desktopProxy?.httpsProxy) {
+      installDesktopSystemProxy(config.desktopProxy, platform);
+    } else if (config.mode !== "desktop" || config.desktopProxy !== undefined) {
+      const env = yield* HostProcess.Environment;
+      yield* Effect.try({
+        try: () => installServerEnvironmentProxy(env),
+        catch: () => "Invalid server proxy" as const,
+      }).pipe(
+        Effect.catch(() =>
+          Effect.logWarning(
+            "Could not configure the server proxy. Check HTTP_PROXY and HTTPS_PROXY.",
+          ),
+        ),
+      );
+    }
     if (config.mode !== "desktop" || config.desktopBootstrapToken === undefined) return yield* run;
-    if (config.desktopProxy !== undefined) installDesktopSystemProxy(config.desktopProxy, platform);
     return yield* stopOnLauncherLoss(run).pipe(
       Effect.catchTags({
         MigrationError: (cause) =>

@@ -1,3 +1,5 @@
+import type { DesktopProxy } from "@t3tools/contracts/desktopBootstrap";
+import { isLocalLoopbackHost } from "@t3tools/shared/hostClassification";
 import * as Electron from "electron";
 import * as NodeOS from "node:os";
 
@@ -259,6 +261,7 @@ const readBackendObservabilitySettings = Effect.gen(function* () {
 });
 
 interface SharedBootstrapInput {
+  readonly useSystemProxy: boolean;
   readonly bootstrapToken: string;
   readonly bootstrapSecret: string;
   readonly observabilitySettings: BackendObservabilitySettings;
@@ -564,12 +567,27 @@ const resolveDesktopProxy = Effect.gen(function* () {
     : undefined;
 });
 
+// A Windows loopback proxy is not reachable from a NAT distro. An empty selection lets
+// an enabled WSL backend use its own proxy environment without forwarding Windows secrets.
+export function wslDesktopProxy(
+  proxy: DesktopProxy | undefined,
+  sharedNetwork: boolean,
+): DesktopProxy {
+  const reachable = (url: string | undefined) => {
+    if (!url) return undefined;
+    const host = new URL(url).hostname;
+    return !sharedNetwork && isLocalLoopbackHost(host) ? undefined : url;
+  };
+  const httpProxy = reachable(proxy?.httpProxy);
+  const httpsProxy = reachable(proxy?.httpsProxy);
+  return { ...(httpProxy && { httpProxy }), ...(httpsProxy && { httpsProxy }) };
+}
+
 const resolvePrimaryStartConfig = Effect.fn("desktop.backendConfiguration.resolvePrimary")(
   function* (
     input: SharedBootstrapInput & {
       readonly resourceMonitorPath: Option.Option<string>;
       readonly cliPath: Option.Option<string>;
-      readonly useSystemProxy: boolean;
       readonly shellEnvironmentPrepared: boolean;
       readonly desktopAppUpdate: boolean;
     },
@@ -734,6 +752,9 @@ const resolveWslStartConfig = Effect.fn("desktop.backendConfiguration.resolveWsl
     onNone: () => false,
     onSome: (ip) => isLocalHostIpv4(ip),
   });
+  const desktopProxy = input.useSystemProxy
+    ? wslDesktopProxy(yield* resolveDesktopProxy, usesSharedNetworkStack)
+    : undefined;
   const rendererHost = usesSharedNetworkStack
     ? "127.0.0.1"
     : Option.getOrElse(distroIp, () => "127.0.0.1");
@@ -770,7 +791,7 @@ const resolveWslStartConfig = Effect.fn("desktop.backendConfiguration.resolveWsl
     },
     // env already excludes T3CODE_HOME; merging the host env would restore it.
     extendEnv: false,
-    bootstrap,
+    bootstrap: desktopProxy ? { ...bootstrap, desktopProxy } : bootstrap,
     bootstrapDelivery: "stdin" as const,
     httpBaseUrl,
     // wsl.exe carries no control channel, so the backend proves over HTTP that it is this launch.
@@ -904,6 +925,7 @@ export const make = Effect.gen(function* () {
       bootstrapSecret,
       observabilitySettings,
       hostScope: yield* hostScope,
+      useSystemProxy: (yield* settings.get).useSystemProxy,
     } satisfies SharedBootstrapInput;
   });
 
@@ -947,7 +969,6 @@ export const make = Effect.gen(function* () {
       resourceMonitorPath,
       cliPath,
       shellEnvironmentPrepared,
-      useSystemProxy: (yield* settings.get).useSystemProxy,
       desktopAppUpdate: yield* Ref.get(desktopState.canInstallUpdates),
     }).pipe(
       Effect.provideService(DesktopEnvironment.DesktopEnvironment, environment),

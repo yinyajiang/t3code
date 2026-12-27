@@ -103,7 +103,7 @@ function withLocalBypass(env: NodeJS.ProcessEnv, windows: boolean) {
   return result;
 }
 
-// Keep desktop defaults out of process.env: terminals and agent sessions inherit it too.
+// Apply desktop defaults to provider processes only. Standalone terminals inherit process.env.
 let commandProxy:
   | { windows: boolean; http: string | undefined; https: string | undefined }
   | undefined;
@@ -142,5 +142,8 @@ export const providerLaunchEnvironment = Effect.fnUntraced(function* (
   baseEnv: NodeJS.ProcessEnv = process.env,
 ) {
   const env = yield* mergeProviderInstanceEnvironment(environment, baseEnv);
-  return withLocalBypass(env, (yield* HostProcess.Platform) === "win32");
+  const launchEnv = withProviderCommandProxy(env);
+  return launchEnv === env
+    ? withLocalBypass(env, (yield* HostProcess.Platform) === "win32")
+    : launchEnv;
 });

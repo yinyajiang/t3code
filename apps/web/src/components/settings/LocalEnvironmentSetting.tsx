@@ -143,9 +143,8 @@ export function SystemProxySetting() {
               setEnabled(checked);
             } catch {
               setFailed(true);
-            } finally {
-              setSaving(false);
             }
+            setSaving(false);
           }}
         />
       }

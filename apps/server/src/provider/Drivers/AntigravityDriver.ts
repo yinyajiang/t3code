@@ -100,7 +100,6 @@ import {
 } from "@t3tools/provider-core/server/driver";
 import {
   providerLaunchEnvironment,
-  withProviderCommandProxy,
   withVendorCliInstallPath,
 } from "@t3tools/provider-core/server/instanceEnvironment";
 import { DeferringFailedCheck } from "@t3tools/provider-core/server/managedProvider";
@@ -764,7 +763,6 @@ export const AntigravityDriver: ProviderDriver<
 
     const makeRuntime = Effect.fn("AntigravityDriver.makeRuntime")(function* (
       input: AntigravityAdapterRuntimeInput,
-      baseEnv = processEnvironment,
     ): Effect.fn.Return<
       AcpSessionRuntime.AcpSessionRuntime["Service"],
       AcpErrors.AcpError | ProviderSetupError,
@@ -775,7 +773,9 @@ export const AntigravityDriver: ProviderDriver<
       const { processEnvironment: threadEnvironment, profileMcpLogFile, ...runtimeInput } = input;
       const { executable, spawn, profileMcpNames } = yield* prepareSpawn(
         runtimeInput.cwd,
-        threadEnvironment === undefined ? baseEnv : { ...baseEnv, ...threadEnvironment },
+        threadEnvironment === undefined
+          ? processEnvironment
+          : { ...processEnvironment, ...threadEnvironment },
         profileMcpLogFile,
       );
       const { makeAntigravityAcpRuntime } = yield* loadAcpSupport;
@@ -852,14 +852,11 @@ export const AntigravityDriver: ProviderDriver<
           Effect.provideService(Path.Path, path),
         ),
       );
-      const runtime = yield* makeRuntime(
-        {
-          cwd,
-          mcpServers: [],
-          ...(input.onAuthorizationUrl ? { onAuthorizationUrl: input.onAuthorizationUrl } : {}),
-        },
-        withProviderCommandProxy(processEnvironment),
-      );
+      const runtime = yield* makeRuntime({
+        cwd,
+        mcpServers: [],
+        ...(input.onAuthorizationUrl ? { onAuthorizationUrl: input.onAuthorizationUrl } : {}),
+      });
       return {
         ...runtime,
         start: () =>
@@ -904,7 +901,7 @@ export const AntigravityDriver: ProviderDriver<
         .spawn(
           ChildProcess.make(resolvedLogin.command, resolvedLogin.args, {
             cwd,
-            env: withProviderCommandProxy(env),
+            env,
             extendEnv: false,
             shell: resolvedLogin.shell,
           }),
@@ -1119,7 +1116,7 @@ export const AntigravityDriver: ProviderDriver<
     const usage = yield* makeAntigravityUsageProbe({
       profileDirectory,
       authMethod: auth.authMethod,
-      environment: withProviderCommandProxy(processEnvironment),
+      environment: processEnvironment,
       executable: installation.acquire(settings.binaryPath, processEnvironment),
     }).pipe(
       Effect.provideService(FileSystem.FileSystem, fileSystem),

@@ -14,7 +14,7 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
-import * as NodeHttpClient from "@effect/platform-node/NodeHttpClient";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import { collectUint8StreamText } from "@t3tools/provider-core/server/collectStreamText";
 import { decodeJsonResult } from "@t3tools/shared/schemaJson";
 import { parseGitRemoteHost } from "@t3tools/source-control-core/shared/definition";
@@ -371,6 +371,7 @@ const make = Effect.gen(function* () {
         input.body === undefined ? request : HttpClientRequest.bodyJsonUnsafe(request, input.body),
       )
       .pipe(
+        Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
         Effect.flatMap((response) =>
           collectUint8StreamText({ stream: response.stream, maxBytes: MAX_OUTPUT_BYTES }).pipe(
             Effect.map((collected) => ({ response, collected })),
@@ -541,11 +542,4 @@ const make = Effect.gen(function* () {
   return OriginCli.of({ execute, api, viewer, personalNamespace, resolveRepository });
 });
 
-/**
- * Origin answers from a few hundred milliseconds away, so a new TLS connection doubles a request.
- * A keep-alive agent holds idle connections until Origin closes them. Undici would add HTTP/2, but
- * the single-executable CLI cannot resolve its static import.
- */
-const httpClientLayer = NodeHttpClient.layerNodeHttpOptions({ keepAlive: true });
-
-export const layer = Layer.effect(OriginCli, make).pipe(Layer.provide(httpClientLayer));
+export const layer = Layer.effect(OriginCli, make).pipe(Layer.provide(FetchHttpClient.layer));

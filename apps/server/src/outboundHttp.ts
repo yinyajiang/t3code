@@ -11,7 +11,15 @@ import type * as Undici from "undici";
 
 // undici is external to the CLI bundle; Node single-executables can load it from disk only with require.
 const requireUndici = NodeModule.createRequire(import.meta.url);
-export const loadUndici = () => requireUndici("undici") as typeof Undici;
+export const loadUndici = () => {
+  // Undici 8 replaces Node 22/24's legacy dispatcher on first import, including --use-env-proxy.
+  const legacy: unknown = Reflect.get(globalThis, Symbol.for("undici.globalDispatcher.1"));
+  const undici = requireUndici("undici") as typeof Undici;
+  if (legacy?.constructor.name === "EnvHttpProxyAgent" && !usesEnvProxy(undici)) {
+    undici.setGlobalDispatcher(makeHttp1Dispatcher(undici, {}, {}));
+  }
+  return undici;
+};
 
 /** Node 26 bundles h2-capable undici 8; Node 22/24 and Electron stay on HTTP/1.1 with 6/7. */
 export const builtinFetchUsesHttp2 = (bundledUndiciVersion: string | undefined) =>
@@ -39,8 +47,8 @@ export function makeHttp1Dispatcher(
         new undici.Pool(origin, { allowH2: false, connect: options.proxyTls ?? {} }),
     });
   const direct = new undici.Agent({ ...options, allowH2: false });
-  if (!desktopAgents) return direct;
-  const { http, https } = desktopAgents;
+  if (!serverAgents) return direct;
+  const { http, https } = serverAgents;
   return direct.compose((dispatch) => (request, handler) => {
     const url = request.origin && new URL(request.origin);
     if (!url || isPrivateNetworkHost(url.hostname)) return dispatch(request, handler);
@@ -50,9 +58,31 @@ export function makeHttp1Dispatcher(
 }
 
 // Shared by global fetch and peer dispatchers. Closing a peer must not close the proxy pools.
-let desktopAgents:
+let serverAgents:
   | { http: Undici.Dispatcher | undefined; https: Undici.Dispatcher | undefined }
   | undefined;
+
+// A standalone service has no Electron session. Apply only its own proxy variables,
+// without exporting them to other processes or sending private peer traffic through them.
+export function installServerEnvironmentProxy(env: NodeJS.ProcessEnv): void {
+  if (env.NODE_USE_ENV_PROXY === "0") return;
+  const httpProxy = env.http_proxy ?? env.HTTP_PROXY ?? "";
+  const httpsProxy = env.https_proxy ?? env.HTTPS_PROXY ?? "";
+  if (!httpProxy && !httpsProxy) return;
+  const undici = loadUndici();
+  if (usesEnvProxy(undici)) return;
+  const agent = makeHttp1Dispatcher(
+    undici,
+    {},
+    {
+      httpProxy,
+      httpsProxy,
+      noProxy: env.no_proxy ?? env.NO_PROXY ?? "",
+    },
+  );
+  serverAgents = { http: agent, https: agent };
+  installHttp1FetchDispatcher();
+}
 
 export function installDesktopSystemProxy(proxy: DesktopProxy, platform: NodeJS.Platform): void {
   const { httpProxy, httpsProxy } = proxy;
@@ -69,7 +99,7 @@ export function installDesktopSystemProxy(proxy: DesktopProxy, platform: NodeJS.
   const http = makeAgent(httpProxy);
   const https = httpsProxy === httpProxy ? http : makeAgent(httpsProxy);
   setProviderCommandProxy(proxy, platform);
-  desktopAgents = http || https ? { http, https } : undefined;
+  serverAgents = http || https ? { http, https } : undefined;
   installHttp1FetchDispatcher();
 }
 

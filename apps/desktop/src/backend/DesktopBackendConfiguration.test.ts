@@ -228,6 +228,14 @@ const withPackagedWslHarness = <A, E, R>(
   }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)));
 
 describe("DesktopBackendConfiguration", () => {
+  it("only forwards a Windows loopback proxy to WSL with shared networking", () => {
+    const { wslDesktopProxy } = DesktopBackendConfiguration;
+    const proxy = { httpProxy: "http://localhost:8080", httpsProxy: "http://proxy.corp:8080" };
+    assert.deepEqual(wslDesktopProxy(proxy, true), proxy);
+    assert.deepEqual(wslDesktopProxy(proxy, false), { httpsProxy: proxy.httpsProxy });
+    assert.deepEqual(wslDesktopProxy({ httpsProxy: "http://127.0.0.1:8080" }, false), {});
+  });
+
   it("skips unsupported proxies but stops at DIRECT", () => {
     const select = DesktopBackendConfiguration.firstSupportedProxy;
     assert.equal(select("QUIC unsupported:443; HTTPS secure:8443; DIRECT"), "https://secure:8443/");

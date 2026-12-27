@@ -41,6 +41,8 @@ T3CODE_PORT=3773
 T3CODE_HOST=127.0.0.1
 ```
 
+To use a proxy for the background service, set `HTTP_PROXY` and `HTTPS_PROXY` in this file. Use `NO_PROXY` for hosts that should connect directly. The service reads its own environment independently of the desktop system proxy switch. Provider commands inherit these variables.
+
 - `PATH`, `T3CODE_HOME`, `T3_BOOT_SERVICE_UNIT`, and `T3_SERVICE_LAUNCHER_CONTEXT` cannot be overridden here.
 - Run `t3 service restart` after editing (and `chmod 600 ~/.t3/service.env` if it holds secrets).
 

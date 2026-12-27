@@ -1077,10 +1077,16 @@ const getDistroIpImpl = (
   Effect.scoped(
     Effect.gen(function* () {
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-      // WSL2's first hostname -I address is reachable directly from Windows without wslhost forwarding.
+      // In mirrored mode hostname -I can list a Docker bridge before the shared host interface.
       const command = ChildProcess.make(
         "wsl.exe",
-        [...buildDistroArgs(distro), "--", "sh", "-c", "hostname -I"],
+        [
+          ...buildDistroArgs(distro),
+          "--",
+          "sh",
+          "-c",
+          'if [ "$(wslinfo --networking-mode 2>/dev/null)" = mirrored ]; then echo 127.0.0.1; else hostname -I; fi',
+        ],
         {
           stdin: "ignore",
           stdout: "pipe",
