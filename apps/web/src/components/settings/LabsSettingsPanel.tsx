@@ -117,21 +117,6 @@ function BoringSidebarRow() {
       {settings.boringSidebarEnabled ? (
         <div className="mt-2 mb-2 border-l-2 border-border/60 ps-3">
           <BoringSidebarMultilineRow />
-          <SettingsRow
-            {...searchableSetting("boring-sidebar-remote-device")}
-            description={gt`Mark threads that run in remote environments in project folders. Customize pinned cards in Appearance.`}
-            devicePreference
-            className="px-0 py-2 sm:px-0"
-            control={
-              <Switch
-                checked={settings.boringSidebarShowRemoteDevice}
-                onCheckedChange={(checked) =>
-                  updateSettings({ boringSidebarShowRemoteDevice: Boolean(checked) })
-                }
-                aria-label={gt`Show remote environment indicator`}
-              />
-            }
-          />
         </div>
       ) : null}
     </SettingsRow>

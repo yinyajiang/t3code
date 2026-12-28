@@ -955,7 +955,6 @@ type SidebarThreadRowProps = {
   /** A sample row in the layout editor: no live git, pull request or issue lookups, no hover card. */
   preview?: boolean | undefined;
   previewRemote?: boolean | undefined;
-  folderRemoteDevice?: boolean | undefined;
 };
 
 // Mounted only while renaming, so each rename starts uncommitted.
@@ -1601,7 +1600,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const remoteInSlot = variant !== "card" || props.layout.top.at(-1)?.id === "remoteDevice";
   const remoteIndicator =
     (props.preview ? props.previewRemote : !isClientHost) &&
-    (props.folderRemoteDevice ?? shows("remoteDevice")) &&
+    shows("remoteDevice") &&
     variant !== "outline" ? (
       <ScreenShareIcon
         role="img"

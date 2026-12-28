@@ -428,6 +428,7 @@ const SETTINGS_SEARCH_ITEMS = [
     title: msg("Sidebar thread rows"),
     to: "/settings/appearance",
     searchTerms: [
+      msg("Remote environment indicator"),
       msg(
         "customize layout sidebar thread row card line branch worktree environment machine project pull request issues terminals agents hide move",
       ),
@@ -585,13 +586,6 @@ const SETTINGS_SEARCH_ITEMS = [
     title: msg("Group color background"),
     to: "/settings/labs",
     searchTerms: [msg("beta thread group tint colour background highlight sidebar")],
-  },
-  {
-    id: "boring-sidebar-remote-device",
-    title: msg("Show remote environment indicator"),
-    searchTerms: [msg("sidebar project folder remote environment icon")],
-    to: "/settings/labs",
-    targetId: "boring-sidebar",
   },
   {
     id: "boring-sidebar-multiline",
