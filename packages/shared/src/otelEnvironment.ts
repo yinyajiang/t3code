@@ -408,6 +408,10 @@ export const isRelayTracingEnabled = (
     Effect.runSync,
   );
 
+/** Startup checks only for an environment veto. The sender checks the saved tier on each span. */
+export const environmentAllowsRelayTracing = (env: Readonly<Record<string, string | undefined>>) =>
+  isRelayTracingEnabled(env, { configuredTier: "minimal" });
+
 export type SignalName = "traces" | "metrics" | "logs";
 
 export interface SignalEndpoint {
