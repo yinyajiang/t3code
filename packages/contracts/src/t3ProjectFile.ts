@@ -47,6 +47,12 @@ export const T3ProjectFileScript = Schema.Struct({
         "When true, the script runs in the thread's worktree each time the thread settles, for example to delete build output. Threads without their own worktree skip it.",
     }),
   ),
+  threadDetailsVisibility: Schema.optionalKey(
+    Schema.Literals(["visible", "hidden", "hideAfterImport", ""]).annotate({
+      description:
+        "In thread details, 'visible' (default or empty) shows the action, 'hidden' hides it even before import, and 'hideAfterImport' shows only the import option. All actions can be imported in project settings.",
+    }),
+  ),
   stopOnSettle: Schema.optionalKey(
     Schema.Boolean.annotate({
       description:

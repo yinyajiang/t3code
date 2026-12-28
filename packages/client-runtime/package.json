@@ -30,6 +30,7 @@
     "./zip/error": "./src/zip/zipError.ts",
     "./zip/error-messages": "./src/zip/zipErrorMessages.ts",
     "./zip/tree": "./src/zip/zipTree.ts",
+    "./project-scripts": "./src/projectScripts.ts",
     "./project-entry-path": "./src/projectEntryPath.ts",
     "./workspace-basename-lookup": "./src/workspaceBasenameLookup.ts",
     "./relative-time": "./src/relativeTime.ts",

@@ -1,3 +1,4 @@
+import { threadDetailsScripts } from "@t3tools/client-runtime/project-scripts";
 import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { EditorId } from "@t3tools/contracts/editor";
 import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
@@ -117,6 +118,12 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
     props.environmentId,
     props.activeProjectScripts && visible.scripts ? props.gitCwd : null,
   );
+  const panelScripts =
+    visible.scripts &&
+    props.activeProjectScripts &&
+    (props.activeProjectScripts.length > 0 || t3File.status !== "loading")
+      ? threadDetailsScripts(props.activeProjectScripts, t3File.scripts)
+      : null;
   const activeThreadRef = { environmentId: props.environmentId, threadId: props.threadId };
   const project = useProject(scopeProjectRef(props.environmentId, props.projectId));
   const scratchWorkspaceRoot = useAtomValue(scratchWorkspaceRootAtomFamily(props.environmentId));
@@ -181,7 +188,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
       handle={props.handle}
       contentKey={`${order.join()}:${THREAD_DETAILS_ITEMS.filter((item) => visible[item.id])
         .map((item) => item.id)
-        .join()}:${showChanges}`}
+        .join()}:${showChanges}:${panelScripts !== null}`}
       onContextMenu={(event) => {
         // Popups the card opens bubble here through React; they, fields, links, and selected text
         // keep their own menus.
@@ -207,7 +214,6 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
           environment: visible.environment,
           workspace: visible.workspace,
           openIn: visible.openIn && props.showOpenInPicker,
-          scripts: visible.scripts && props.activeProjectScripts !== undefined,
           branch: offersGit && folderIsRepo && visible.branch,
           // Without a branch selector, linked pull requests and issues still need somewhere to show.
           pullRequests: !(offersGit && folderIsRepo) && visible.branch,
@@ -259,12 +265,12 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
             />
           ) : null,
           scripts:
-            show.scripts && props.activeProjectScripts ? (
+            visible.scripts && props.activeProjectScripts ? (
               <ProjectScriptsControl
                 environmentId={props.environmentId}
                 displayMode="panel"
                 scripts={props.activeProjectScripts}
-                fileScripts={t3File.scripts}
+                panelScripts={panelScripts}
                 onActionsMenuOpen={t3File.refresh}
                 preferredScriptId={props.preferredScriptId}
                 onRunScript={props.onRunProjectScript}

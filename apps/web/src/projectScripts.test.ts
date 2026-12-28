@@ -1,7 +1,15 @@
+import {
+  importableProjectScripts,
+  projectScriptFromFile,
+  threadDetailsScripts,
+} from "@t3tools/client-runtime/project-scripts";
+import { parseT3ProjectFile } from "@t3tools/shared/t3ProjectFile";
+import { setupProjectScript } from "@t3tools/shared/projectScripts";
 import { shortcutLabelForCommand } from "./keybindings";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  buildProjectScript,
   commandForProjectScript,
   nextProjectScriptId,
   releaseClaimedRoles,
@@ -56,3 +64,34 @@ describe("projectScripts helpers", () => {
     ).toBe(holder);
   });
 });
+
+it.each([
+  [undefined, true, true],
+  ["", true, true],
+  ["visible", true, true],
+  ["hidden", false, false],
+  ["hideAfterImport", true, false],
+] as const)(
+  "applies threadDetailsVisibility %j before and after import",
+  (threadDetailsVisibility, canImport, canRunFromDetails) => {
+    const file = parseT3ProjectFile(
+      JSON.stringify({
+        scripts: [
+          { name: "Setup", command: "vp i", runOnWorktreeCreate: true, threadDetailsVisibility },
+        ],
+      }),
+    )?.scripts?.[0];
+    if (!file) throw new Error("Expected a setup action");
+    expect(importableProjectScripts([], [file])).toEqual([file]);
+    expect(threadDetailsScripts([], [file])).toEqual(
+      canImport ? { visible: [], imports: [file] } : null,
+    );
+    const setup = buildProjectScript("setup", projectScriptFromFile(file));
+    expect(setupProjectScript([setup])).toBe(setup);
+    expect(threadDetailsScripts([setup], [file])).toEqual(
+      canRunFromDetails ? { visible: [setup], imports: [] } : null,
+    );
+    const restored = { ...setup, hiddenInThreadDetails: false };
+    expect(threadDetailsScripts([restored], [file])).toEqual({ visible: [restored], imports: [] });
+  },
+);

@@ -1,3 +1,7 @@
+import {
+  projectScriptFromFile,
+  type threadDetailsScripts,
+} from "@t3tools/client-runtime/project-scripts";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { ThreadDetailsControl } from "./chat/ThreadDetailsControl";
 import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
@@ -56,13 +60,11 @@ import {
 
 export type { NewProjectScriptInput, ProjectScriptActionResult };
 
-const NO_FILE_SCRIPTS: ReadonlyArray<T3ProjectFileScript> = [];
-
 interface ProjectScriptsControlProps {
   displayMode?: "toolbar" | "panel";
   environmentId: EnvironmentId;
   scripts: ReadonlyArray<ProjectScript>;
-  fileScripts?: ReadonlyArray<T3ProjectFileScript>;
+  panelScripts: ReturnType<typeof threadDetailsScripts>;
   onActionsMenuOpen?: () => void;
   preferredScriptId?: string | null;
   onRunScript?: ((script: ProjectScript) => void) | undefined;
@@ -81,8 +83,8 @@ interface ProjectScriptsControlProps {
 export default function ProjectScriptsControl({
   displayMode = "toolbar",
   environmentId,
-  scripts,
-  fileScripts = NO_FILE_SCRIPTS,
+  scripts: allScripts,
+  panelScripts,
   onActionsMenuOpen,
   preferredScriptId = null,
   onRunScript,
@@ -108,21 +110,14 @@ export default function ProjectScriptsControl({
   const [editorRequest, setEditorRequest] = useState<ProjectScriptEditorRequest | null>(null);
   const editorRequestIdRef = React.useRef(0);
 
+  const scripts = panelScripts?.visible ?? [];
+  const importableScripts = panelScripts?.imports ?? [];
   const primaryScript =
     (preferredScriptId ? scripts.find((script) => script.id === preferredScriptId) : undefined) ??
     primaryProjectScript(scripts);
   const primaryScriptLabel = primaryScript && (
     <bdi dir={textDirection(primaryScript.name)}>{primaryScript.name}</bdi>
   );
-  const importableScripts = fileScripts.filter(
-    (fileScript) =>
-      !scripts.some(
-        (script) =>
-          script.command === fileScript.command ||
-          script.name.toLowerCase() === fileScript.name.toLowerCase(),
-      ),
-  );
-
   const openAddDialog = () => {
     editorRequestIdRef.current += 1;
     setEditorRequest({ scriptId: null, initial: EMPTY_PROJECT_SCRIPT_INPUT });
@@ -142,18 +137,13 @@ export default function ProjectScriptsControl({
   const importFileScript = async (fileScript: T3ProjectFileScript) => {
     const requestId = ++editorRequestIdRef.current;
     const payload: NewProjectScriptInput = {
-      name: fileScript.name,
-      command: fileScript.command,
-      icon: fileScript.icon ?? "play",
-      runOnWorktreeCreate: fileScript.runOnWorktreeCreate ?? false,
-      waitForSetup: fileScript.runOnWorktreeCreate === true && fileScript.async === false,
-      runOnSettle: fileScript.runOnSettle ?? false,
-      stopOnSettle: fileScript.stopOnSettle ?? false,
+      ...projectScriptFromFile(fileScript),
       ...(readEnvironmentScope(environmentId, AuthSettingsWriteScope) ? { keybinding: null } : {}),
-      previewUrl: fileScript.previewUrl ?? null,
-      autoOpenPreview: fileScript.previewUrl ? (fileScript.autoOpenPreview ?? false) : false,
     };
-    const result = await onAddScript(payload);
+    let createdScriptId: string | undefined;
+    const result = await onAddScript(payload, (id) => {
+      createdScriptId = id;
+    });
     if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return;
 
     const message = thrownErrorMessage(squashAtomCommandFailure(result), messages);
@@ -170,6 +160,7 @@ export default function ProjectScriptsControl({
     setEditorRequest({
       scriptId: null,
       initial: payload,
+      ...(createdScriptId ? { createdScriptId } : {}),
       error: message ?? gt`Failed to import action.`,
     });
   };
@@ -270,7 +261,8 @@ export default function ProjectScriptsControl({
 
   return (
     <>
-      {primaryScript ? (
+      {/* Saving the last visible action can hide the row before its shortcut finishes saving. */}
+      {panelScripts === null ? null : primaryScript ? (
         <ActionGroup
           role="group"
           aria-label={gt`Project scripts`}
@@ -449,7 +441,7 @@ export default function ProjectScriptsControl({
       <ProjectScriptEditorDialog
         environmentId={environmentId}
         request={editorRequest}
-        scripts={scripts}
+        scripts={allScripts}
         onSubmit={submitScript}
         onDelete={(scriptId) => void onDeleteScript(scriptId)}
         onClose={() => setEditorRequest(null)}
