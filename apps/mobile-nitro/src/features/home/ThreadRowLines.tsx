@@ -3,6 +3,7 @@ import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import type { ThreadRowProviderInstance } from "@t3tools/client-runtime/state/thread-provider-instance";
 import {
   resolveSidebarRowLines,
+  sidebarRowSlotTime,
   type SidebarRowLayout,
   type SidebarRowToken,
 } from "@t3tools/client-runtime/thread-row-layout";
@@ -461,6 +462,7 @@ export function renderThreadRowToken(
       );
     case "spacer":
       return <View layout={FLEX_GROW_LAYOUT} />;
+    case "remoteDevice":
     case "terminals":
       return null;
   }
@@ -512,7 +514,7 @@ export function ThreadRowLines(props: {
       : resolvedLines;
 
   // The time ends the top line by default and then sits in the trailing slot, after the icons.
-  const slotTime = layout.top.at(-1)?.id === "time" ? layout.top.at(-1) : undefined;
+  const slotTime = sidebarRowSlotTime(layout);
   // A hidden time leaves the status in the trailing slot, so a status is never lost.
   const timeShown = VISIBLE_ROW_LINES.some((line) =>
     layout[line].some((token) => token.id === "time"),

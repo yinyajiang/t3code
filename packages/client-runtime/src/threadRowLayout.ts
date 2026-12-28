@@ -24,6 +24,7 @@ export const SIDEBAR_ROW_ITEMS = [
   { id: "title", label: msg("Thread title") },
   { id: "projectIcon", label: msg("Project icon") },
   { id: "projectName", label: msg("Project name") },
+  { id: "remoteDevice", label: msg("Remote environment indicator") },
   { id: "environment", label: msg("Environment") },
   { id: "branch", label: msg("Branch and worktree") },
   { id: "terminals", label: msg("Running terminals") },
@@ -82,7 +83,7 @@ export const MOBILE_DEFAULT_STORED_LAYOUT: DefaultStoredSidebarRowLayout = {
   top: ["projectIcon", "title:wrap", "time"],
   middle: [],
   bottom: ["environment:wide", "spacer", "pullRequest", "agents"],
-  hidden: ["projectName", "branch:wide", "terminals", "subagents", "issues"],
+  hidden: ["projectName", "branch:wide", "terminals", "subagents", "issues", "remoteDevice"],
   keep: ["middle", "bottom"],
 };
 
@@ -214,6 +215,30 @@ export function moveSidebarRowToken(
   return next;
 }
 
+export function isMobileSidebarRowItem(token: SidebarRowToken) {
+  return token.id !== "terminals" && token.id !== "remoteDevice";
+}
+
+/** Swap visible neighbors without moving desktop-only items in a shared layout. */
+export function moveMobileSidebarRowToken(
+  layout: SidebarRowLayout,
+  key: string,
+  direction: -1 | 1,
+): SidebarRowLayout {
+  const found = findSidebarRowToken(layout, key);
+  if (!found || !isMobileSidebarRowItem(found.token)) return layout;
+  const tokens = layout[found.line];
+  for (let i = found.index + direction; i >= 0 && i < tokens.length; i += direction) {
+    const neighbor = tokens[i];
+    if (!neighbor || !isMobileSidebarRowItem(neighbor)) continue;
+    const next = [...tokens];
+    next[found.index] = neighbor;
+    next[i] = found.token;
+    return { ...layout, [found.line]: next };
+  }
+  return layout;
+}
+
 export function setSidebarRowTokenForm(
   layout: SidebarRowLayout,
   key: string,
@@ -261,6 +286,12 @@ export function withoutSidebarRowItem(
   id: SidebarRowItemId,
 ): SidebarRowLayout {
   return moveSidebarRowToken(layout, id, "hidden", Number.POSITIVE_INFINITY);
+}
+
+/** A trailing device marker sits outside the status slot, including on clients that omit it. */
+export function sidebarRowSlotTime(layout: SidebarRowLayout) {
+  const last = layout.top.findLast((token) => token.id !== "remoteDevice");
+  return last?.id === "time" ? last : undefined;
 }
 
 export type SidebarRowVisibleLine = Exclude<SidebarRowLine, "hidden">;

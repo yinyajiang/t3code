@@ -1,6 +1,8 @@
 import {
   SIDEBAR_ROW_ITEMS,
   findSidebarRowToken,
+  isMobileSidebarRowItem,
+  moveMobileSidebarRowToken,
   moveSidebarRowToken,
   type SidebarRowLayout,
   type SidebarRowLine,
@@ -70,8 +72,7 @@ export function ThreadRowLayoutLanes(props: {
   };
   const itemLabel = (token: SidebarRowToken) =>
     m(SIDEBAR_ROW_ITEMS.find((item) => item.id === token.id)?.label ?? SIDEBAR_ROW_ITEMS[0].label);
-  // The thread list does not track terminals.
-  const shown = (line: SidebarRowLine) => layout[line].filter((token) => token.id !== "terminals");
+  const shown = (line: SidebarRowLine) => layout[line].filter(isMobileSidebarRowItem);
 
   const container = useRef<ViewRef>(null);
   const lanes = useRef(new Map<SidebarRowLine, ViewRef>());
@@ -232,8 +233,6 @@ export function ThreadRowLayoutLanes(props: {
                 </Text>
               ) : null}
               {tokens.map((token, shownIndex) => {
-                const found = findSidebarRowToken(layout, token.key);
-                const index = found?.index ?? 0;
                 const label = itemLabel(token);
                 const lifted = drag?.key === token.key;
                 const lineMoves = (["top", "middle", "bottom"] as const).filter(
@@ -277,18 +276,17 @@ export function ThreadRowLayoutLanes(props: {
                         : []),
                     ]}
                     onAccessibilityAction={(action) => {
-                      if (props.disabled || !found) return;
+                      if (props.disabled) return;
                       if (action === "form") {
                         props.onChooseForm(token);
                         return;
                       }
                       if (action === "earlier" || action === "later") {
                         edit((current) =>
-                          moveSidebarRowToken(
+                          moveMobileSidebarRowToken(
                             current,
                             token.key,
-                            line,
-                            index + (action === "earlier" ? -1 : 1),
+                            action === "earlier" ? -1 : 1,
                           ),
                         );
                         return;

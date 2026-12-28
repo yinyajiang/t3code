@@ -3,6 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   insertSidebarRowSpacer,
   MOBILE_DEFAULT_STORED_LAYOUT,
+  moveMobileSidebarRowToken,
   moveSidebarRowToken,
   newestAgentSidebarRowLayout,
   resolveSidebarRowLayout,
@@ -19,6 +20,16 @@ const LINES = ["top", "middle", "bottom", "hidden"] as const;
 const VISIBLE_LINES = ["top", "middle", "bottom"] as const;
 
 describe("stored thread row layouts", () => {
+  it("moves past desktop-only items in one step without displacing them", () => {
+    const layout = resolveSidebarRowLayout({
+      top: ["title", "remoteDevice", "terminals", "time"],
+      hidden: ["projectIcon", "projectName"],
+    });
+    const moved = moveMobileSidebarRowToken(layout, "title", 1);
+    expect(ids(moved.top)).toEqual(["time", "remoteDevice", "terminals", "title"]);
+    expect(moveMobileSidebarRowToken(moved, "title", -1)).toEqual(layout);
+  });
+
   it.each([
     {
       name: "unknown ids, junk, and bad forms",

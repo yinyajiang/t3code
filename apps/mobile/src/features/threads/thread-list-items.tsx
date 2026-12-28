@@ -182,6 +182,7 @@ import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import { pullRequestStatus } from "../pull-requests/pullRequestStatus";
 import {
   resolveSidebarRowLines,
+  sidebarRowSlotTime,
   type SidebarRowLayout,
   type SidebarRowToken,
 } from "@t3tools/client-runtime/thread-row-layout";
@@ -3235,6 +3236,7 @@ export function threadRowItemNode(
       ) : null;
     case "spacer":
       return <View className="flex-1" />;
+    case "remoteDevice":
     case "terminals":
       return null;
   }
@@ -3297,7 +3299,7 @@ export function ThreadRowLines(props: {
       : resolvedLines;
   // A time that ends the top line sits in the trailing slot. Agents from a folded line join
   // after it, so the slot reads the layout, not the resolved line.
-  const slotTime = layout.top.at(-1)?.id === "time" ? layout.top.at(-1) : undefined;
+  const slotTime = sidebarRowSlotTime(layout);
   // A hidden time leaves the status in the trailing slot, so a status is never lost.
   const timeShown = VISIBLE_ROW_LINES.some((line) =>
     layout[line].some((token) => token.id === "time"),

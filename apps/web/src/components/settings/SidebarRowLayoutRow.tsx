@@ -16,6 +16,7 @@ import {
   GitBranchIcon,
   GripVerticalIcon,
   LaptopIcon,
+  ScreenShareIcon,
   PlusIcon,
   ShuffleIcon,
   CpuIcon,
@@ -786,6 +787,7 @@ function PreviewSidebar(props: { layout: SidebarRowLayout }) {
               <SidebarThreadRow
                 key={sample.thread.id}
                 preview
+                previewRemote={showsEnvironments && sample.remote}
                 thread={sample.thread}
                 variant="card"
                 layout={layout}
@@ -853,6 +855,7 @@ const ITEM_ICONS: Record<Exclude<SidebarRowItemId, "spacer">, typeof TypeIcon> =
   projectIcon: SquareDashedIcon,
   projectName: FolderIcon,
   environment: LaptopIcon,
+  remoteDevice: ScreenShareIcon,
   branch: GitBranchIcon,
   terminals: TerminalIcon,
   subagents: BotIcon,

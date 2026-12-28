@@ -162,6 +162,7 @@ import {
 import { MiddleTruncate } from "../ui/middle-truncate";
 import {
   resolveSidebarRowLines,
+  sidebarRowSlotTime,
   sidebarRowItemFlexClassName,
   type SidebarRowItemId,
   type SidebarRowLayout,
@@ -953,6 +954,8 @@ type SidebarThreadRowProps = {
   onFileDropThreads?: ((threadRef: ScopedThreadRef, files: File[]) => void) | undefined;
   /** A sample row in the layout editor: no live git, pull request or issue lookups, no hover card. */
   preview?: boolean | undefined;
+  previewRemote?: boolean | undefined;
+  folderRemoteDevice?: boolean | undefined;
 };
 
 // Mounted only while renaming, so each rename starts uncommitted.
@@ -1595,18 +1598,24 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         {environmentIcon}
       </SharedTooltipTrigger>
     );
-  const trailingRemoteIndicator =
-    !isClientHost &&
-    !props.preview &&
-    variant !== "outline" &&
-    !sortable?.isDragging &&
-    !snoozeMenuOpen ? (
+  const remoteInSlot = variant !== "card" || props.layout.top.at(-1)?.id === "remoteDevice";
+  const remoteIndicator =
+    (props.preview ? props.previewRemote : !isClientHost) &&
+    (props.folderRemoteDevice ?? shows("remoteDevice")) &&
+    variant !== "outline" ? (
       <ScreenShareIcon
         role="img"
         aria-label={gt({ context: "machine location" })`Remote`}
-        className="size-3.5 shrink-0 text-info-foreground group-any-hover/sidebar-row:hidden group-has-[button:focus-visible]/sidebar-row:hidden"
+        className={cn(
+          "size-3.5 shrink-0 text-info-foreground",
+          remoteInSlot &&
+            !props.preview &&
+            "group-any-hover/sidebar-row:hidden group-has-[button:focus-visible]/sidebar-row:hidden",
+        )}
       />
     ) : null;
+  const trailingRemoteIndicator =
+    remoteInSlot && !sortable?.isDragging && !snoozeMenuOpen ? remoteIndicator : null;
   const worktreePath = props.project?.isScratch
     ? null
     : checkoutThread.worktreePath?.trim() || null;
@@ -1693,6 +1702,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             {props.projectDisplayName}
           </span>
         ) : null;
+      case "remoteDevice":
+        return remoteInSlot ? null : remoteIndicator;
       case "environment":
         if (props.environmentLabel === null) return null;
         return token.form === "compact" ? (
@@ -1871,7 +1882,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const tokensFor = (line: "top" | "middle" | "bottom") => resolvedLines[line] ?? [];
   // A time that ends the top line sits in the status slot, where hover swaps it for row controls.
   // Read from the layout: agents folded in from another line join after it.
-  const slotTime = props.layout.top.at(-1)?.id === "time" ? props.layout.top.at(-1) : undefined;
+  const slotTime = sidebarRowSlotTime(props.layout);
   const timeInStatusSlot = slotTime !== undefined;
   // A hidden time leaves the status in the corner, so a status never goes missing.
   const statusInSlot = timeInStatusSlot || props.layout.hidden.some((token) => token.id === "time");

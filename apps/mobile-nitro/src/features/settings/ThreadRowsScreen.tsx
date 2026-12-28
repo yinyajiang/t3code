@@ -10,7 +10,8 @@ import type { ThreadListProvider } from "@t3tools/client-runtime/state/thread-li
 import { resolveThreadProviderInstance } from "@t3tools/client-runtime/state/thread-provider-instance";
 import { resolveThreadActivityTimestamp } from "@t3tools/client-runtime/state/thread-sort";
 import {
-  findSidebarRowToken,
+  isMobileSidebarRowItem,
+  moveMobileSidebarRowToken,
   insertSidebarRowSpacer,
   isDefaultSidebarRowLayout,
   MOBILE_DEFAULT_STORED_LAYOUT,
@@ -331,19 +332,16 @@ export function ThreadRowsScreen() {
     return items;
   };
 
-  const handleChipAction = (line: SidebarRowLine, token: SidebarRowToken, actionId: string) => {
+  const handleChipAction = (token: SidebarRowToken, actionId: string) => {
     if (actionId.startsWith("form:")) {
       const form = actionId.slice(5) as SidebarRowItemForm;
       edit((current) => setSidebarRowTokenForm(current, token.key, form));
       return;
     }
     if (actionId === "move:left" || actionId === "move:right") {
-      edit((current) => {
-        const found = findSidebarRowToken(current, token.key);
-        if (!found) return current;
-        const delta = actionId === "move:left" ? -1 : 1;
-        return moveSidebarRowToken(current, token.key, found.line, found.index + delta);
-      });
+      edit((current) =>
+        moveMobileSidebarRowToken(current, token.key, actionId === "move:left" ? -1 : 1),
+      );
       return;
     }
     if (actionId.startsWith("line:")) {
@@ -475,7 +473,7 @@ export function ThreadRowsScreen() {
             )}
           >
             {LINES.map((line) => {
-              const tokens = rowLayout[line];
+              const tokens = layout[line].filter(isMobileSidebarRowItem);
               return (
                 <View
                   key={line}
@@ -543,7 +541,7 @@ export function ThreadRowsScreen() {
                           <Icon name="chevron.up.chevron.down" size={10} color={theme.tertiary} />
                           <MenuOverlay
                             items={chipMenuItems(line, token, tokens)}
-                            onSelect={(id) => handleChipAction(line, token, id)}
+                            onSelect={(id) => handleChipAction(token, id)}
                           />
                         </View>
                       ))

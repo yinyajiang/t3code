@@ -587,6 +587,13 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("beta thread group tint colour background highlight sidebar")],
   },
   {
+    id: "boring-sidebar-remote-device",
+    title: msg("Show remote environment indicator"),
+    searchTerms: [msg("sidebar project folder remote environment icon")],
+    to: "/settings/labs",
+    targetId: "boring-sidebar",
+  },
+  {
     id: "boring-sidebar-multiline",
     title: msg("Two-line folder rows"),
     to: "/settings/labs",
