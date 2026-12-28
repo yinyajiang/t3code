@@ -76,6 +76,7 @@ import { createThreadRowProviderInstanceResolver } from "@t3tools/client-runtime
 import {
   MOBILE_DEFAULT_STORED_LAYOUT,
   resolveSidebarRowLayout,
+  sidebarShowsRepositoryOwner,
   withoutSidebarRowItem,
 } from "@t3tools/client-runtime/thread-row-layout";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
@@ -726,7 +727,15 @@ function ChatsContent() {
       ? savedFilters.environmentId
       : "all";
   const projectGroupingMode = preferences.projectGroupingMode;
-  const showRepositoryOwner = preferences.sidebarShowRepositoryOwner;
+  const threadRowLayout = useMemo(
+    () =>
+      withoutSidebarRowItem(
+        resolveSidebarRowLayout(preferences.threadRowLayout, MOBILE_DEFAULT_STORED_LAYOUT),
+        "terminals",
+      ),
+    [preferences.threadRowLayout],
+  );
+  const showRepositoryOwner = sidebarShowsRepositoryOwner(threadRowLayout);
   const projectScopes = useMemo(
     () =>
       buildHomeProjectScopes(
@@ -1279,14 +1288,6 @@ function ChatsContent() {
   const resolveProviderInstance = useMemo(
     () => createThreadRowProviderInstanceResolver(providersByEnvironmentId),
     [providersByEnvironmentId],
-  );
-  const threadRowLayout = useMemo(
-    () =>
-      withoutSidebarRowItem(
-        resolveSidebarRowLayout(preferences.threadRowLayout, MOBILE_DEFAULT_STORED_LAYOUT),
-        "terminals",
-      ),
-    [preferences.threadRowLayout],
   );
   const syncingEnvironmentIds = useAtomValueWhileVisible(staleThreadRowEnvironmentIdsAtom, focused);
   const contextFor = useCallback(

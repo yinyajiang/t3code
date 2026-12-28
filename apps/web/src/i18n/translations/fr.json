@@ -1,4 +1,6 @@
 {
+  "1b3a387854fdcdd0": "Propriétaire/dépôt",
+  "d1605bd14b792a14": "Nom du dépôt uniquement",
   "ee053bb7c4faa9bd": "Indicateur d’environnement distant",
   "8e999a3e77c6d9cc": "Nouveau fichier",
   "b746ff89419e03ef": "Nouveau dossier",
@@ -10345,7 +10347,6 @@
   "d3fcfd3978110b84": "Réinitialiser le regroupement des projets à la valeur par défaut",
   "dc07aa37cbf0c321": "Regroupement des projets",
   "2d56fec612cd7754": "Réinitialiser l’ordre des projets à la valeur par défaut",
-  "bc9999be5e3c46f5": "Réinitialiser la visibilité du propriétaire du dépôt",
   "a5169b903d6a9126": "Réinitialiser la section En cours à la valeur par défaut",
   "3ab816eed991790d": "Confirmations",
   "4eb6ec087020ac5a": "Réinitialiser la confirmation avant de désépingler à la valeur par défaut",
@@ -10460,7 +10461,6 @@
   "cbf6a6bbc17e75e1": "Affiche une notification quand un autre fil se termine, échoue ou attend une réponse ou une approbation pendant que l’app est active.",
   "83ca942c7163904f": "Regroupe les dépôts identiques de tous les environnements.",
   "609da998ca13521e": "Ordre des projets dans le sélecteur de la barre latérale et dans la palette de commandes.",
-  "d3cccca7c3c948b7": "Afficher le propriétaire avant le nom du dépôt dans les discussions, les dossiers de projet et les filtres.",
   "b4c541137a76b351": "Regroupe les fils en cours et en surveillance dans une section En cours. Ils reviennent en haut de la boîte de réception quand ils ont besoin de vous. La barre latérale classique de Labs n’a pas de section En cours.",
   "e815f49e5abedcfd": "Demande confirmation avant de désépingler un fil.",
   "41210f99adeeba78": "Exige un second clic sur le bouton d’archivage du fil avant de l’archiver.",

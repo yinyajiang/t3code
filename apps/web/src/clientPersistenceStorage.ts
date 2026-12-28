@@ -1,3 +1,4 @@
+import { StoredClientSettings } from "@t3tools/shared/clientSettingsFile";
 import { ClientSettingsSchema, type ClientSettings } from "@t3tools/contracts/settings";
 
 import { getLocalStorageItem, setLocalStorageItem } from "./hooks/useLocalStorage";
@@ -13,7 +14,7 @@ export function readBrowserClientSettings(): ClientSettings | null {
     return null;
   }
 
-  return getLocalStorageItem(CLIENT_SETTINGS_STORAGE_KEY, ClientSettingsSchema);
+  return getLocalStorageItem(CLIENT_SETTINGS_STORAGE_KEY, StoredClientSettings);
 }
 
 export function writeBrowserClientSettings(settings: ClientSettings): void {

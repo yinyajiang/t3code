@@ -1,4 +1,6 @@
 {
+  "1b3a387854fdcdd0": "Propietario/repositorio",
+  "d1605bd14b792a14": "Solo el nombre del repositorio",
   "ee053bb7c4faa9bd": "Indicador de entorno remoto",
   "8e999a3e77c6d9cc": "Nuevo archivo",
   "b746ff89419e03ef": "Nueva carpeta",
@@ -10289,7 +10291,6 @@
   "d3fcfd3978110b84": "Restablecer la agrupación de proyectos al valor predeterminado",
   "dc07aa37cbf0c321": "Agrupación de proyectos",
   "2d56fec612cd7754": "Restablecer el orden de proyectos al valor predeterminado",
-  "bc9999be5e3c46f5": "Restablecer la visibilidad del propietario del repositorio",
   "a5169b903d6a9126": "Restablecer la sección En curso al valor predeterminado",
   "3ab816eed991790d": "Confirmaciones",
   "4eb6ec087020ac5a": "Restablecer la confirmación al desfijar al valor predeterminado",
@@ -10404,7 +10405,6 @@
   "cbf6a6bbc17e75e1": "Muestra un aviso cuando otro hilo termina, falla o necesita una respuesta o aprobación mientras la app está en primer plano.",
   "83ca942c7163904f": "Combina los repositorios coincidentes de distintos entornos.",
   "609da998ca13521e": "Orden de los proyectos en el selector de la barra lateral y en la paleta de comandos.",
-  "d3cccca7c3c948b7": "Mostrar el propietario antes del nombre del repositorio en los hilos, las carpetas de proyectos y los filtros.",
   "b4c541137a76b351": "Agrupa los hilos activos y en seguimiento en la sección En curso. Vuelven arriba de la bandeja de entrada cuando te necesitan. La barra lateral simple (en Experimentos) no tiene sección En curso.",
   "e815f49e5abedcfd": "Pregunta antes de desfijar un hilo de la sección de fijados.",
   "41210f99adeeba78": "Pide un segundo clic en la acción de archivar antes de archivar un hilo.",

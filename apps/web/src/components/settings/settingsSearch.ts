@@ -429,6 +429,8 @@ const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/appearance",
     searchTerms: [
       msg("Remote environment indicator"),
+      msg("Project name"),
+      msg("Show repository owner"),
       msg(
         "customize layout sidebar thread row card line branch worktree environment machine project pull request issues terminals agents hide move",
       ),
@@ -552,11 +554,6 @@ const SETTINGS_SEARCH_ITEMS = [
     title: msg("Resume after usage limits"),
     to: "/settings/threads",
     searchTerms: [msg("Usage limits"), msg("usage quota rate limit reset recover continue")],
-  },
-  {
-    id: "show-repository-owner",
-    title: msg("Show repository owner"),
-    to: "/settings/general",
   },
   {
     id: "working-shelf",

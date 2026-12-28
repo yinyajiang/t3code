@@ -19,7 +19,7 @@ const SIDEBAR_ROW_ITEM_IDS = [
   "spacer",
 ] as const;
 export type SidebarRowItemId = (typeof SIDEBAR_ROW_ITEM_IDS)[number];
-export type SidebarRowItemForm = "wide" | "compact" | "truncate" | "wrap";
+export type SidebarRowItemForm = "wide" | "compact" | "truncate" | "wrap" | "owner" | "name";
 
 /**
  * Items with more than one look; the first form is the default. Environment and branch show as
@@ -29,6 +29,7 @@ export type SidebarRowItemForm = "wide" | "compact" | "truncate" | "wrap";
 export const SIDEBAR_ROW_ITEM_FORMS: Partial<
   Record<SidebarRowItemId, ReadonlyArray<SidebarRowItemForm>>
 > = {
+  projectName: ["owner", "name"],
   environment: ["wide", "compact"],
   branch: ["wide", "compact"],
   title: ["truncate", "wrap"],
@@ -61,6 +62,26 @@ export const DEFAULT_STORED_SIDEBAR_ROW_LAYOUT: DefaultStoredSidebarRowLayout = 
   ],
   hidden: ["branch:wide"],
 };
+
+export function migrateRepositoryOwner(
+  layout: StoredSidebarRowLayout,
+  legacy: unknown,
+  defaults: DefaultStoredSidebarRowLayout = DEFAULT_STORED_SIDEBAR_ROW_LAYOUT,
+): StoredSidebarRowLayout {
+  if (legacy !== false) return layout;
+  const stored = SIDEBAR_ROW_LINES.some((line) => layout[line]?.length) ? layout : defaults;
+  for (const line of SIDEBAR_ROW_LINES) {
+    const items = stored[line] ?? [];
+    const index = items.findIndex((item) => item.split(":")[0] === "projectName");
+    if (index >= 0) {
+      return items[index] === "projectName"
+        ? { ...stored, [line]: items.with(index, "projectName:name") }
+        : stored;
+    }
+  }
+  const line = SIDEBAR_ROW_LINES.find((key) => defaults[key].includes("projectName")) ?? "top";
+  return { ...stored, [line]: [...(stored[line] ?? []), "projectName:name"] };
+}
 
 // Every client receives the layout in server settings, so it stays small.
 const MAX_SPACERS = 6;
@@ -118,7 +139,7 @@ export const SIDEBAR_ROW_LAYOUT_GUIDE = [
   "Sidebar rows: `sidebarRowLayout` arranges each thread row in the sidebar and the mobile thread list. `t3_theme_read` returns the layout last set here, or the stock layout; a device's own edits may differ.",
   `Lines: top, middle, bottom, and hidden. List each line's items left to right. Items: ${SIDEBAR_ROW_ITEM_IDS.join(", ")}.`,
   "Place every item once, except spacer, which may repeat and fills free space. The title cannot be hidden.",
-  'Forms: write "id:form". environment and branch take wide (icon and name) or compact (icon only). title takes truncate (one line) or wrap.',
+  'Forms: write "id:form". environment and branch take wide (icon and name) or compact (icon only). title takes truncate (one line) or wrap. projectName takes owner (owner/repository) or name (repository only), also used in folders and filters when hidden.',
   '`keep: ["middle", "bottom"]` gives every row the same height. Without it, a line with nothing to show for a thread folds away.',
   "`agents` is the provider's logo. `time` shows how long ago a thread was active, or its status such as Working.",
   "Each client applies a set once; a later change in that client's Settings wins. `{}` sets the stock layout.",

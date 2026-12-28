@@ -180,6 +180,14 @@ export function findSidebarRowToken(layout: SidebarRowLayout, key: string) {
   return null;
 }
 
+export function sidebarShowsRepositoryOwner(layout: SidebarRowLayout) {
+  return findSidebarRowToken(layout, "projectName")?.token.form !== "name";
+}
+
+export function previewProjectName(layout: SidebarRowLayout, name: string) {
+  return sidebarShowsRepositoryOwner(layout) ? `t3tools/${name}` : name;
+}
+
 function mapLines(
   layout: SidebarRowLayout,
   map: (tokens: ReadonlyArray<SidebarRowToken>) => SidebarRowToken[],

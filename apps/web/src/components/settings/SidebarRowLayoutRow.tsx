@@ -76,6 +76,7 @@ import {
   insertSidebarRowSpacer,
   isDefaultSidebarRowLayout,
   moveSidebarRowToken,
+  previewProjectName,
   resolveSidebarRowLayout,
   setSidebarRowLineKept,
   setSidebarRowTokenForm,
@@ -553,14 +554,22 @@ function DraggableChip(props: {
 /** What each form is called, for the chip and its menu. */
 function useFormLabel() {
   const gt = useGT();
-  return (form: SidebarRowItemForm) =>
-    form === "compact"
-      ? gt`Icon only`
-      : form === "wide"
-        ? gt`Icon and name`
-        : form === "truncate"
-          ? gt({ context: "thread title stays on one line" })`One line`
-          : gt({ context: "thread title may wrap" })`Wrap to two lines`;
+  return (form: SidebarRowItemForm) => {
+    switch (form) {
+      case "owner":
+        return gt`Owner/repository`;
+      case "name":
+        return gt`Repository name only`;
+      case "compact":
+        return gt`Icon only`;
+      case "wide":
+        return gt`Icon and name`;
+      case "truncate":
+        return gt({ context: "thread title stays on one line" })`One line`;
+      case "wrap":
+        return gt({ context: "thread title may wrap" })`Wrap to two lines`;
+    }
+  };
 }
 
 /** Icon only keeps a name, such as a computer's, off the sidebar; hover still shows it. */
@@ -817,7 +826,7 @@ function PreviewSidebar(props: { layout: SidebarRowLayout }) {
                     : (machines.get(environmentId) ?? "server")
                 }
                 project={sample.project}
-                projectDisplayName={sample.project.title}
+                projectDisplayName={previewProjectName(layout, sample.project.title)}
                 providerEntryByInstanceId={entries}
                 timestampFormat={timestampFormat}
                 onThreadClick={noop}

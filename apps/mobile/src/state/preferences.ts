@@ -1,3 +1,8 @@
+import {
+  resolveSidebarRowLayout,
+  MOBILE_DEFAULT_STORED_LAYOUT,
+  sidebarShowsRepositoryOwner,
+} from "@t3tools/client-runtime/thread-row-layout";
 import { createRuntimeCommand } from "@t3tools/client-runtime/state/runtime";
 import * as Effect from "effect/Effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -129,7 +134,13 @@ export const saveMobilePreferences = mobilePreferencesState.savePreferences;
 export const showRepositoryOwnerAtom = Atom.make((get) => {
   const preferences = get(mobilePreferencesAtom);
   return (
-    !AsyncResult.isSuccess(preferences) || preferences.value.sidebarShowRepositoryOwner !== false
+    !AsyncResult.isSuccess(preferences) ||
+    sidebarShowsRepositoryOwner(
+      resolveSidebarRowLayout(
+        preferences.value.threadRowLayout ?? {},
+        MOBILE_DEFAULT_STORED_LAYOUT,
+      ),
+    )
   );
 });
 export const usageLimitsShowUsedAtom = Atom.make((get): boolean | null => {

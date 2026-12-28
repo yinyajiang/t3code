@@ -1,3 +1,5 @@
+import { migrateRepositoryOwner } from "@t3tools/shared/sidebarRowLayout";
+import { MOBILE_DEFAULT_STORED_LAYOUT } from "@t3tools/client-runtime/thread-row-layout";
 import { ThreadSwipePreferences } from "@t3tools/client-runtime/state/thread-list";
 import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import { IssueInvolvement, IssueListSort, IssueListState } from "@t3tools/contracts/issue";
@@ -193,7 +195,6 @@ export interface Preferences {
   readonly threadRowLayout?: Readonly<Record<string, ReadonlyArray<string>>>;
   /** When `threadRowLayout` was last set here or by an agent; only newer agent sets apply. */
   readonly threadRowLayoutSetAt?: string;
-  readonly sidebarShowRepositoryOwner?: boolean;
   readonly sidebarThreadGroupTint?: boolean;
   readonly workingShelfEnabled?: boolean;
   readonly boringSidebarEnabled?: boolean;
@@ -317,7 +318,6 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     threadSwipes?: ThreadSwipePreferences;
     threadRowLayout?: Readonly<Record<string, ReadonlyArray<string>>>;
     threadRowLayoutSetAt?: string;
-    sidebarShowRepositoryOwner?: boolean;
     sidebarThreadGroupTint?: boolean;
     workingShelfEnabled?: boolean;
     boringSidebarEnabled?: boolean;
@@ -533,8 +533,12 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   if (typeof parsed.threadRowLayoutSetAt === "string") {
     preferences.threadRowLayoutSetAt = parsed.threadRowLayoutSetAt;
   }
-  if (typeof parsed.sidebarShowRepositoryOwner === "boolean") {
-    preferences.sidebarShowRepositoryOwner = parsed.sidebarShowRepositoryOwner;
+  if ("sidebarShowRepositoryOwner" in parsed && parsed.sidebarShowRepositoryOwner === false) {
+    preferences.threadRowLayout = migrateRepositoryOwner(
+      preferences.threadRowLayout ?? {},
+      parsed.sidebarShowRepositoryOwner,
+      MOBILE_DEFAULT_STORED_LAYOUT,
+    );
   }
   if (typeof parsed.sidebarThreadGroupTint === "boolean") {
     preferences.sidebarThreadGroupTint = parsed.sidebarThreadGroupTint;

@@ -5,7 +5,6 @@ import {
   THREAD_SWIPE_ACTIONS,
 } from "@t3tools/client-runtime/state/thread-list";
 import { Menu } from "../../components/ui/Menu";
-import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
 import { SettingsRow } from "./components/SettingsRow";
 import { useAtomValue } from "@effect/atom-react";
 import { resolveThreadActivityTimestamp } from "@t3tools/client-runtime/state/thread-sort";
@@ -16,6 +15,7 @@ import {
   insertSidebarRowSpacer,
   isDefaultSidebarRowLayout,
   moveSidebarRowToken,
+  previewProjectName,
   resolveSidebarRowLayout,
   setSidebarRowLineKept,
   setSidebarRowTokenForm,
@@ -393,7 +393,7 @@ export function SettingsThreadRowsRouteScreen() {
                   snoozePresetMinute={undefined}
                   resolvedSnoozePresets={undefined}
                   project={sample.project}
-                  projectDisplayName={sample.project.title}
+                  projectDisplayName={previewProjectName(layout, sample.project.title)}
                   projectIconFallbacks={undefined}
                   providers={previewProviders}
                   providerInstance={resolveThreadProviderInstance(previewProviders, sample.thread)}
@@ -461,13 +461,16 @@ export function SettingsThreadRowsRouteScreen() {
               </Text>
             </Pressable>
           }
-          footer={gt`Touch and hold an item to drag it to another line, or to Hidden to hide it. Tap the title, Branch or Environment to change how it shows. A thread's status, such as Working or Done, shows in place of its time. With the time hidden, the status stays at the end of the top line.`}
+          footer={gt`Touch and hold an item to drag it to another line, or to Hidden to hide it. Tap the title, Project name, Branch or Environment to change how it shows. A thread's status, such as Working or Done, shows in place of its time. With the time hidden, the status stays at the end of the top line.`}
         >
           <ThreadRowLayoutLanes
             layout={layout}
             disabled={!ready}
             edit={edit}
-            sample={sampleChipContent}
+            sample={{
+              ...sampleChipContent,
+              projectDisplayName: previewProjectName(layout, "t3code"),
+            }}
             onDragActiveChange={setDragging}
             onChooseForm={(token) => setFormKey(token.key)}
           />
@@ -509,17 +512,6 @@ export function SettingsThreadRowsRouteScreen() {
             }}
           />
         </View>
-        <SettingsSection>
-          <SettingsSwitchRow
-            label={gt`Show repository owner`}
-            subtitle={gt`Show the owner before the repository name in thread rows, project folders, and filters.`}
-            disabled={!ready}
-            value={!ready || preferences.value.sidebarShowRepositoryOwner !== false}
-            onValueChange={(value) =>
-              void save({ transform: () => ({ sidebarShowRepositoryOwner: value }) })
-            }
-          />
-        </SettingsSection>
         <SettingsSection
           title={gt`Swipe actions`}
           footer={gt`A full swipe runs the first button. Snooze opens a time picker.`}
@@ -593,7 +585,14 @@ export function SettingsThreadRowsRouteScreen() {
 }
 
 // Icon only comes first, as it is the reason to open the sheet.
-const FORM_ORDER: ReadonlyArray<SidebarRowItemForm> = ["compact", "wide", "truncate", "wrap"];
+const FORM_ORDER: ReadonlyArray<SidebarRowItemForm> = [
+  "compact",
+  "wide",
+  "truncate",
+  "wrap",
+  "owner",
+  "name",
+];
 
 /** Icon only keeps a name, such as a computer's, off the thread list; Title can wrap or not. */
 function ItemFormSheet(props: {
@@ -611,6 +610,10 @@ function ItemFormSheet(props: {
   const forms = FORM_ORDER.filter((form) => sidebarRowItemForms(props.token.id).includes(form));
   const formLabel = (form: SidebarRowItemForm) => {
     switch (form) {
+      case "owner":
+        return gt`Owner/repository`;
+      case "name":
+        return gt`Repository name only`;
       case "compact":
         return gt`Icon only`;
       case "wide":
@@ -649,7 +652,13 @@ function ItemFormSheet(props: {
                         {threadRowItemNode({ ...props.token, form }, props.content, m)}
                       </View>
                     ) : (
-                      threadRowItemNode({ ...props.token, form }, props.content, m)
+                      threadRowItemNode(
+                        { ...props.token, form },
+                        form === "owner"
+                          ? { ...props.content, projectDisplayName: "t3tools/t3code" }
+                          : props.content,
+                        m,
+                      )
                     )}
                   </View>
                 </View>

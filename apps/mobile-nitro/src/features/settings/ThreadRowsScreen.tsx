@@ -16,6 +16,7 @@ import {
   isDefaultSidebarRowLayout,
   MOBILE_DEFAULT_STORED_LAYOUT,
   moveSidebarRowToken,
+  previewProjectName,
   resolveSidebarRowLayout,
   setSidebarRowLineKept,
   setSidebarRowTokenForm,
@@ -49,7 +50,7 @@ import { MenuOverlay, type MenuItem } from "../../ui/MenuButton.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { threadCardLines } from "../home/ThreadListRow.tsx";
-import { SettingsPage, ToggleRow } from "./controls.tsx";
+import { SettingsPage } from "./controls.tsx";
 
 const SAMPLE_ENVIRONMENT_ID = EnvironmentId.make("thread-rows-sample");
 const FALLBACK_PROVIDER_INSTANCE_ID = ProviderInstanceId.make("codex");
@@ -84,6 +85,10 @@ function formLabel(form: SidebarRowItemForm, m: MessageResolver): string {
       return m(msg("Wrap to two lines"));
     case "wide":
       return m(msg("Icon and name"));
+    case "owner":
+      return m(msg("Owner/repository"));
+    case "name":
+      return m(msg("Repository name only"));
     case "compact":
       return m(msg("Icon only"));
   }
@@ -436,7 +441,7 @@ export function ThreadRowsScreen() {
                     ),
                     context: {
                       project: sample.project,
-                      projectDisplayName: sample.project.title,
+                      projectDisplayName: previewProjectName(layout, sample.project.title),
                       projectIconFallbacks: undefined,
                       environmentLabel: showsEnvironments
                         ? sample.remote
@@ -614,18 +619,6 @@ export function ThreadRowsScreen() {
               }
             />
           </Fragment>
-          <GroupedSection>
-            <ToggleRow
-              title={m(msg("Show repository owner"))}
-              description={m(
-                msg(
-                  "Show the owner before the repository name in thread rows, project folders, and filters.",
-                ),
-              )}
-              value={preferences.sidebarShowRepositoryOwner}
-              onChange={(value) => void savePreferences({ sidebarShowRepositoryOwner: value })}
-            />
-          </GroupedSection>
           <GroupedSection
             title={m(msg("Swipe actions"))}
             footer={m(msg("A full swipe runs the first button. Snooze opens a time picker."))}

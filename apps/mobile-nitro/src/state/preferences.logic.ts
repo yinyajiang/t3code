@@ -1,3 +1,5 @@
+import { migrateRepositoryOwner } from "@t3tools/shared/sidebarRowLayout";
+import { MOBILE_DEFAULT_STORED_LAYOUT } from "@t3tools/client-runtime/thread-row-layout";
 import {
   DEFAULT_THREAD_SWIPES,
   ThreadSwipePreferences,
@@ -265,7 +267,6 @@ const Preferences = Schema.Struct({
   pullRequestNewestFirst: Schema.Boolean,
   pullRequestSavedViews: Schema.Array(PullRequestSavedView),
   issueSavedViews: Schema.Array(IssueSavedView),
-  sidebarShowRepositoryOwner: Schema.Boolean,
   sidebarThreadGroupTint: Schema.Boolean,
   workingShelfEnabled: Schema.Boolean,
   boringSidebarEnabled: Schema.Boolean,
@@ -345,7 +346,6 @@ export const DEFAULT_PREFERENCES: Preferences = {
   pullRequestNewestFirst: true,
   pullRequestSavedViews: [],
   issueSavedViews: [],
-  sidebarShowRepositoryOwner: true,
   sidebarThreadGroupTint: false,
   workingShelfEnabled: true,
   boringSidebarEnabled: false,
@@ -527,10 +527,6 @@ export function decodePreferences(raw: string | undefined): Preferences {
       Array.isArray(record.issueSavedViews) && record.issueSavedViews.length > 0
         ? record.issueSavedViews.filter(cachedSchemaIs(IssueSavedView))
         : DEFAULT_PREFERENCES.issueSavedViews,
-    sidebarShowRepositoryOwner: boolOr(
-      record.sidebarShowRepositoryOwner,
-      DEFAULT_PREFERENCES.sidebarShowRepositoryOwner,
-    ),
     sidebarThreadGroupTint: boolOr(
       record.sidebarThreadGroupTint,
       DEFAULT_PREFERENCES.sidebarThreadGroupTint,
@@ -573,7 +569,11 @@ export function decodePreferences(raw: string | undefined): Preferences {
     navigationTabOrder: decodeNavigationTabs(record.navigationTabOrder),
     hiddenNavigationTabs: decodeNavigationTabs(record.hiddenNavigationTabs),
     threadSwipes: fieldOr(ThreadSwipePreferences, record.threadSwipes, DEFAULT_THREAD_SWIPES),
-    threadRowLayout: decodeThreadRowLayout(record.threadRowLayout),
+    threadRowLayout: migrateRepositoryOwner(
+      decodeThreadRowLayout(record.threadRowLayout),
+      record.sidebarShowRepositoryOwner,
+      MOBILE_DEFAULT_STORED_LAYOUT,
+    ),
     threadRowLayoutSetAt: stringOr(
       record.threadRowLayoutSetAt,
       DEFAULT_PREFERENCES.threadRowLayoutSetAt,

@@ -37,6 +37,27 @@ afterEach(() => {
 });
 
 describe("clientPersistenceStorage", () => {
+  it("moves a hidden repository owner preference into the saved project name position", async () => {
+    const storage = getTestWindow().localStorage;
+    storage.setItem(
+      "t3code:client-settings:v1",
+      JSON.stringify({
+        sidebarShowRepositoryOwner: false,
+        sidebarRowLayout: { top: ["title", "time"], hidden: ["branch", "projectName"] },
+      }),
+    );
+    const { readBrowserClientSettings, writeBrowserClientSettings } =
+      await import("./clientPersistenceStorage");
+    const settings = readBrowserClientSettings();
+    expect(settings?.sidebarRowLayout).toEqual({
+      top: ["title", "time"],
+      hidden: ["branch", "projectName:name"],
+    });
+    if (!settings) throw new Error("Missing client settings");
+    writeBrowserClientSettings({ ...settings, sidebarRowLayout: {} });
+    expect(readBrowserClientSettings()?.sidebarRowLayout).toEqual({});
+  });
+
   it.each(['{"wordWrap":"invalid"}'])(
     "does not treat invalid saved settings as absent: %s",
     async (value) => {
