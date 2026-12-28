@@ -1,4 +1,4 @@
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 
 import { threadRuntimeCanArchive } from "./models.ts";
 import type { EnvironmentThreadShell } from "./shell.ts";
@@ -234,4 +234,20 @@ export function resolveBulkThreadActions(input: {
     primaryAction,
     secondaryAction,
   };
+}
+
+export async function regenerateThreadTitlesSequentially<Result>(
+  threads: readonly Pick<EnvironmentThreadShell, "environmentId" | "id">[],
+  regenerate: (target: {
+    environmentId: EnvironmentId;
+    input: { threadId: ThreadId };
+  }) => Promise<Result>,
+) {
+  const results: Result[] = [];
+  for (const thread of threads) {
+    results.push(
+      await regenerate({ environmentId: thread.environmentId, input: { threadId: thread.id } }),
+    );
+  }
+  return results;
 }
