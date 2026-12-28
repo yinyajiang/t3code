@@ -95,6 +95,7 @@ interface ProjectQueryState<A> {
 }
 
 interface ProjectFileQueryState extends ProjectQueryState<ProjectReadFileResult> {
+  readonly isInitialLoading: boolean;
   readonly readError: ProjectReadFileError | null;
   readonly isNotFile: boolean;
   readonly isFile: boolean;
@@ -399,6 +400,10 @@ export function useProjectFileQuery(
             : errorMessage(cause, resolve)
           : (fileAccess.error ?? resolve(msg("This connection cannot read host files."))),
     isPending: isQueryEnabled && (fileAccess.isPending || result.waiting),
+    isInitialLoading:
+      isQueryEnabled &&
+      data === null &&
+      (fileAccess.isPending || (result.waiting && AsyncResult.isInitial(result))),
     readError,
     isNotFile,
     isFile: !isNotFile && (data !== null || readError?.failure === "binary_file"),

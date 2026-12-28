@@ -1,4 +1,11 @@
 {
+  "9545c2bbf8167b67": "Fichier supplémentaire",
+  "0ef94384d6fe3bbb": "Fichier de scripts supplémentaire",
+  "cc737acdd6b80d0d": "Lit les scripts en plus de t3.json. Utilisez un chemin relatif au projet, ~/ ou un chemin absolu sur la machine du projet.",
+  "58222ff30e636b83": "Rechercher des fichiers du projet",
+  "39f7ae7d6bccfd8b": "Impossible de charger les scripts supplémentaires",
+  "95737e6aa753d00e": "Utilisez un fichier JSON contenant un tableau scripts.",
+  "94d7884396874e35": "Choisir un fichier",
   "4083307f80f1226c": "Masquer dans les détails du fil",
   "1b3a387854fdcdd0": "Propriétaire/dépôt",
   "d1605bd14b792a14": "Nom du dépôt uniquement",

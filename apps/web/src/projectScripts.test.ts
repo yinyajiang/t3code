@@ -1,5 +1,7 @@
 import {
   importableProjectScripts,
+  mergeProjectFileScripts,
+  parseAdditionalScripts,
   projectScriptFromFile,
   threadDetailsScripts,
 } from "@t3tools/client-runtime/project-scripts";
@@ -95,3 +97,21 @@ it.each([
     expect(threadDetailsScripts([restored], [file])).toEqual({ visible: [restored], imports: [] });
   },
 );
+
+it("gives the checkout priority over extra scripts before filtering hidden actions", () => {
+  const primary = [{ name: "Setup", command: "vp i", threadDetailsVisibility: "hidden" }] as const;
+  const extra = parseAdditionalScripts(`{
+    "worktreeSubmodules": "ignored",
+    "scripts": [
+      {"name":"setup","command":"other"},
+      {"name":"Install","command":"vp i"},
+      {"name":"Local","command":"vp dev","threadDetailsVisibility":"hideAfterImport"},
+      {"name":"Duplicate","command":"vp dev"},
+    ]
+  }`);
+  if (!extra) throw new Error("Expected additional actions");
+  const merged = mergeProjectFileScripts(primary, extra);
+  expect(merged).toEqual([...primary, extra[2]]);
+  expect(threadDetailsScripts([], merged)?.imports).toEqual([extra[2]]);
+  expect(parseAdditionalScripts('{"scripts":[{"name":"Bad"}]}')).toBeNull();
+});

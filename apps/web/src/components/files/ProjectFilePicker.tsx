@@ -88,7 +88,13 @@ function EmptyProjectFilePicker() {
   );
 }
 
-function OpenProjectFilePicker(props: ProjectFilePickerProps & { target: ActiveProjectTarget }) {
+export function ProjectFileSearch(
+  props: ProjectFilePickerProps & {
+    target: Pick<ActiveProjectTarget, "environmentId" | "cwd" | "projectName">;
+    onSelect: (path: string) => void;
+    actionLabel: string;
+  },
+) {
   const { target } = props;
   const gt = useGT();
   const messages = useMessages();
@@ -126,7 +132,7 @@ function OpenProjectFilePicker(props: ProjectFilePickerProps & { target: ActiveP
     ),
     icon: <PierreEntryIcon pathValue={match.path} kind="file" theme={resolvedTheme} />,
     run: async () => {
-      useRightPanelStore.getState().openFile(target.threadRef, projectPanelPath(match.path));
+      props.onSelect(match.path);
     },
   }));
 
@@ -151,7 +157,7 @@ function OpenProjectFilePicker(props: ProjectFilePickerProps & { target: ActiveP
       aria-label={gt`File picker`}
       autoHighlight="always"
       escapeLabel={gt({ context: "button, leaves the file picker" })`Back`}
-      footerActionLabel={isSearchingKeptRows ? undefined : gt`Open file`}
+      footerActionLabel={isSearchingKeptRows ? undefined : props.actionLabel}
       footerTrailing={
         isSearchingKeptRows ? (
           <span className="flex items-center gap-1.5 text-xs">
@@ -193,11 +199,21 @@ function OpenProjectFilePicker(props: ProjectFilePickerProps & { target: ActiveP
 }
 
 export function ProjectFilePicker(props: ProjectFilePickerProps) {
+  const gt = useGT();
   const target = useActiveProjectTarget();
 
   if (!target) {
     return <EmptyProjectFilePicker />;
   }
 
-  return <OpenProjectFilePicker setOpen={props.setOpen} target={target} />;
+  return (
+    <ProjectFileSearch
+      setOpen={props.setOpen}
+      target={target}
+      actionLabel={gt`Open file`}
+      onSelect={(path) =>
+        useRightPanelStore.getState().openFile(target.threadRef, projectPanelPath(path))
+      }
+    />
+  );
 }

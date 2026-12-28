@@ -1,4 +1,11 @@
 {
+  "9545c2bbf8167b67": "Zusätzliche Datei",
+  "0ef94384d6fe3bbb": "Zusätzliche Skriptdatei",
+  "cc737acdd6b80d0d": "Liest Skripte zusätzlich zu t3.json. Verwende einen projektbezogenen Pfad, ~/ oder einen absoluten Pfad auf dem Projektrechner.",
+  "58222ff30e636b83": "Projektdateien durchsuchen",
+  "39f7ae7d6bccfd8b": "Zusätzliche Skripte konnten nicht geladen werden",
+  "95737e6aa753d00e": "Verwende eine JSON-Datei mit einem scripts-Array.",
+  "94d7884396874e35": "Datei auswählen",
   "4083307f80f1226c": "In Thread-Details ausblenden",
   "1b3a387854fdcdd0": "Inhaber/Repository",
   "d1605bd14b792a14": "Nur Repository-Name",

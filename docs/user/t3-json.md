@@ -82,4 +82,10 @@ For a setup action you only need to import once, use `"threadDetailsVisibility":
 
 You can always import hidden actions in **Settings → Projects → Actions**. After import, edit **Hide in thread details** there to change visibility. Editing `t3.json` does not overwrite saved actions. Shortcuts and the command palette still work for hidden actions.
 
+### Additional scripts file
+
+In **Settings → Projects → Actions**, enter an **Additional scripts file** or use the folder button to search the checkout. For a file outside the project, enter an absolute path or a path such as `~/.config/t3/scripts.json` on the machine hosting the project. Relative paths start at the project checkout, even in worktree threads. The path is saved in project settings and shared with clients of that environment.
+
+Use the same `{ "scripts": [...] }` format as `t3.json`. Other fields are ignored. The checkout's `t3.json` takes precedence when names match ignoring case or commands match exactly. Import the actions you want. Refresh to discover new entries or clear the path to stop reading the file. Neither operation changes actions already imported.
+
 > Note: In multi-repo projects, only the project folder's `t3.json` is read—nested repo `t3.json` files are ignored.

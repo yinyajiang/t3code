@@ -65,6 +65,7 @@ interface ProjectScriptsControlProps {
   environmentId: EnvironmentId;
   scripts: ReadonlyArray<ProjectScript>;
   panelScripts: ReturnType<typeof threadDetailsScripts>;
+  additionalScripts: readonly T3ProjectFileScript[];
   onActionsMenuOpen?: () => void;
   preferredScriptId?: string | null;
   onRunScript?: ((script: ProjectScript) => void) | undefined;
@@ -85,6 +86,7 @@ export default function ProjectScriptsControl({
   environmentId,
   scripts: allScripts,
   panelScripts,
+  additionalScripts,
   onActionsMenuOpen,
   preferredScriptId = null,
   onRunScript,
@@ -170,9 +172,13 @@ export default function ProjectScriptsControl({
       {scripts.length > 0 && <MenuSeparator />}
       <MenuGroup>
         <MenuGroupLabel>
-          <T>
-            From <Var>t3.json</Var>
-          </T>
+          {additionalScripts.length ? (
+            <T>Import scripts</T>
+          ) : (
+            <T>
+              From <Var>t3.json</Var>
+            </T>
+          )}
         </MenuGroupLabel>
         {importableScripts.map((fileScript) => (
           <MenuItem
@@ -181,6 +187,11 @@ export default function ProjectScriptsControl({
           >
             <ScriptIcon icon={fileScript.icon ?? "play"} className="size-4" />
             <MenuItemLabel dir={textDirection(fileScript.name)}>{fileScript.name}</MenuItemLabel>
+            {additionalScripts.includes(fileScript) ? (
+              <span className="text-xs text-muted-foreground">
+                <T>Additional file</T>
+              </span>
+            ) : null}
             <MenuShortcut>
               <DownloadIcon
                 className="size-3.5"

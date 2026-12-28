@@ -186,6 +186,7 @@ vi.mock(import("./projectFilesQueryState"), async (original) => ({
     );
     return {
       data: optimistic ?? state.file,
+      isInitialLoading: false,
       error: null,
       isPending: false,
       readError: state.readError,

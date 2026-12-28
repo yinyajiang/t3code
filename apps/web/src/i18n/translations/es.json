@@ -1,4 +1,11 @@
 {
+  "9545c2bbf8167b67": "Archivo adicional",
+  "0ef94384d6fe3bbb": "Archivo de scripts adicional",
+  "cc737acdd6b80d0d": "Lee scripts además de t3.json. Usa una ruta relativa al proyecto, ~/ o una ruta absoluta en el equipo del proyecto.",
+  "58222ff30e636b83": "Buscar archivos del proyecto",
+  "39f7ae7d6bccfd8b": "No se pueden cargar los scripts adicionales",
+  "95737e6aa753d00e": "Usa un archivo JSON con un arreglo scripts.",
+  "94d7884396874e35": "Seleccionar archivo",
   "4083307f80f1226c": "Ocultar en los detalles del hilo",
   "1b3a387854fdcdd0": "Propietario/repositorio",
   "d1605bd14b792a14": "Solo el nombre del repositorio",

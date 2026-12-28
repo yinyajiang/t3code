@@ -1,5 +1,7 @@
+import { T3ProjectFile, type T3ProjectFileScript } from "@t3tools/contracts/t3ProjectFile";
+import { fromLenientJson } from "@t3tools/shared/schemaJson";
+import * as Schema from "effect/Schema";
 import type { ProjectScript } from "@t3tools/contracts/project";
-import type { T3ProjectFileScript } from "@t3tools/contracts/t3ProjectFile";
 
 export function projectScriptFromFile(file: T3ProjectFileScript) {
   return {
@@ -18,17 +20,39 @@ export function projectScriptFromFile(file: T3ProjectFileScript) {
   };
 }
 
+const decodeAdditionalScripts = Schema.decodeUnknownOption(
+  fromLenientJson(Schema.Struct({ scripts: T3ProjectFile.fields.scripts })),
+);
+
+export function parseAdditionalScripts(contents: string) {
+  const result = decodeAdditionalScripts(contents);
+  return result._tag === "Some" ? (result.value.scripts ?? null) : null;
+}
+
+function matchesScript(
+  left: Pick<T3ProjectFileScript, "name" | "command">,
+  right: T3ProjectFileScript,
+) {
+  return left.command === right.command || left.name.toLowerCase() === right.name.toLowerCase();
+}
+
+export function mergeProjectFileScripts(
+  primary: readonly T3ProjectFileScript[],
+  extra: readonly T3ProjectFileScript[],
+) {
+  if (extra.length === 0) return primary;
+  const combined = [...primary];
+  for (const script of extra) {
+    if (!combined.some((other) => matchesScript(other, script))) combined.push(script);
+  }
+  return combined;
+}
+
 export function importableProjectScripts(
   scripts: readonly ProjectScript[],
   files: readonly T3ProjectFileScript[],
 ) {
-  return files.filter(
-    (file) =>
-      !scripts.some(
-        (script) =>
-          script.command === file.command || script.name.toLowerCase() === file.name.toLowerCase(),
-      ),
-  );
+  return files.filter((file) => !scripts.some((script) => matchesScript(script, file)));
 }
 
 export function threadDetailsScripts(

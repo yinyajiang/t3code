@@ -1,4 +1,11 @@
 {
+  "9545c2bbf8167b67": "Extra fil",
+  "0ef94384d6fe3bbb": "Extra skriptfil",
+  "cc737acdd6b80d0d": "Läs in skript utöver t3.json. Använd en projektrelativ sökväg, ~/ eller en absolut sökväg på projektdatorn.",
+  "58222ff30e636b83": "Sök i projektfiler",
+  "39f7ae7d6bccfd8b": "Kan inte läsa in extra skript",
+  "95737e6aa753d00e": "Använd en JSON-fil med en scripts-array.",
+  "94d7884396874e35": "Välj fil",
   "4083307f80f1226c": "Dölj i tråddetaljer",
   "1b3a387854fdcdd0": "Ägare/arkiv",
   "d1605bd14b792a14": "Endast arkivnamn",

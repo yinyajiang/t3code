@@ -1,4 +1,11 @@
 {
+  "9545c2bbf8167b67": "Dodatkowy plik",
+  "0ef94384d6fe3bbb": "Dodatkowy plik skryptów",
+  "cc737acdd6b80d0d": "Wczytuje skrypty obok t3.json. Użyj ścieżki względem projektu, ~/ lub ścieżki bezwzględnej na komputerze projektu.",
+  "58222ff30e636b83": "Przeszukaj pliki projektu",
+  "39f7ae7d6bccfd8b": "Nie można wczytać dodatkowych skryptów",
+  "95737e6aa753d00e": "Użyj pliku JSON z tablicą scripts.",
+  "94d7884396874e35": "Wybierz plik",
   "4083307f80f1226c": "Ukryj w szczegółach wątku",
   "1b3a387854fdcdd0": "Właściciel/repozytorium",
   "d1605bd14b792a14": "Tylko nazwa repozytorium",

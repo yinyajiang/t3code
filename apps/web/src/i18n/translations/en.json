@@ -1,4 +1,11 @@
 {
+  "9545c2bbf8167b67": "Additional file",
+  "0ef94384d6fe3bbb": "Additional scripts file",
+  "cc737acdd6b80d0d": "Read scripts alongside t3.json. Use a project-relative path, ~/ or an absolute path on the project's machine.",
+  "58222ff30e636b83": "Search project files",
+  "39f7ae7d6bccfd8b": "Cannot load additional scripts",
+  "95737e6aa753d00e": "Use a JSON file with a scripts array.",
+  "94d7884396874e35": "Select file",
   "4083307f80f1226c": "Hide in thread details",
   "1b3a387854fdcdd0": "Owner/repository",
   "d1605bd14b792a14": "Repository name only",

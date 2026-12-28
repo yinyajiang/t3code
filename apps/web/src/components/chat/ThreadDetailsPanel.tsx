@@ -114,18 +114,27 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
   const visible = useClientSettings(resolveThreadDetailsVisibility);
   const order = useClientSettings(resolveThreadDetailsOrder);
   const [menuPosition, setMenuPosition] = useState<{ x: number; y: number } | null>(null);
+  const project = useProject(scopeProjectRef(props.environmentId, props.projectId));
+  const additionalPath = useAtomValue(
+    serverEnvironment.configValueAtom(props.environmentId),
+    (config) =>
+      config?.settings.projectSettingsOverrides?.[props.projectId]?.additionalProjectScriptsPath ??
+      config?.settings.additionalProjectScriptsPath ??
+      "",
+  );
   const t3File = useT3ProjectFileState(
     props.environmentId,
     props.activeProjectScripts && visible.scripts ? props.gitCwd : null,
+    additionalPath,
+    project?.workspaceRoot ?? null,
   );
   const panelScripts =
     visible.scripts &&
     props.activeProjectScripts &&
-    (props.activeProjectScripts.length > 0 || t3File.status !== "loading")
+    (props.activeProjectScripts.length > 0 || !t3File.loading || t3File.scripts.length > 0)
       ? threadDetailsScripts(props.activeProjectScripts, t3File.scripts)
       : null;
   const activeThreadRef = { environmentId: props.environmentId, threadId: props.threadId };
-  const project = useProject(scopeProjectRef(props.environmentId, props.projectId));
   const scratchWorkspaceRoot = useAtomValue(scratchWorkspaceRootAtomFamily(props.environmentId));
   const tracksFolders = (project?.trackedFolders?.length ?? 0) > 0;
   // A worktree thread reaches tracked repositories only through its own task folder.
@@ -271,6 +280,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
                 displayMode="panel"
                 scripts={props.activeProjectScripts}
                 panelScripts={panelScripts}
+                additionalScripts={t3File.extraScripts}
                 onActionsMenuOpen={t3File.refresh}
                 preferredScriptId={props.preferredScriptId}
                 onRunScript={props.onRunProjectScript}

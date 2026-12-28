@@ -1,10 +1,18 @@
+import { resolvePastedPath } from "@t3tools/shared/path";
+import { DraftInput } from "../ui/draft-input";
+import { CommandDialog, CommandDialogPopup } from "../ui/command";
+import { ProjectFileSearch } from "../files/ProjectFilePicker";
 import {
   importableProjectScripts,
   projectScriptFromFile,
 } from "@t3tools/client-runtime/project-scripts";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
-import { useScopedSettingsWriteAllowed } from "./useScopedSettings";
+import {
+  useScopedSettingsWriteAllowed,
+  useUpdateScopedSettings,
+  useScopedSettingsMixed,
+} from "./useScopedSettings";
 import { scopedSettingsTargetMember } from "./scopedSettings";
 import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
@@ -14,7 +22,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
-import { ChevronDownIcon, PlusIcon } from "lucide-react";
+import { ChevronDownIcon, FolderOpenIcon, PlusIcon, RefreshCwIcon } from "lucide-react";
 import { useMessages, T, useGT } from "gt-react";
 import { useState } from "react";
 import { useT3ProjectFileState } from "../../hooks/useT3ProjectFileScripts";
@@ -59,6 +67,11 @@ export function ProjectActionsSettings() {
     ? environments.find((environment) => environment.environmentId === target.environmentId)
         ?.serverConfig
     : undefined;
+  const updateSettings = useUpdateScopedSettings();
+  const [picking, setPicking] = useState(false);
+  const path = target?.settings.additionalProjectScriptsPath ?? "";
+  const mixedPaths = useScopedSettingsMixed(["additionalProjectScriptsPath"]);
+  const savePath = (next: string) => updateSettings({ additionalProjectScriptsPath: next.trim() });
   const scripts = target?.settings.defaultProjectScripts ?? [];
   const keybindings = representativeConfig?.keybindings ?? DEFAULT_RESOLVED_KEYBINDINGS;
   const mixed = targets.some(
@@ -89,6 +102,7 @@ export function ProjectActionsSettings() {
   const t3File = useT3ProjectFileState(
     representativeMember?.environmentId ?? EnvironmentId.make("none"),
     representativeMember?.workspaceRoot ?? null,
+    mixedPaths ? "" : path,
   );
   const importableScripts = importableProjectScripts(scripts, t3File.scripts);
   const importFileScript = async (fileScript: T3ProjectFileScript) => {
@@ -121,7 +135,11 @@ export function ProjectActionsSettings() {
   });
   const importMenu =
     importableScripts.length > 0 ? (
-      <Menu>
+      <Menu
+        onOpenChange={(open) => {
+          if (open) t3File.refresh();
+        }}
+      >
         <MenuTrigger
           render={
             <Button
@@ -139,11 +157,13 @@ export function ProjectActionsSettings() {
         <MenuPopup align="end">
           <MenuGroup>
             <MenuGroupLabel>
-              <T>Import from t3.json</T>
+              {t3File.extraScripts.length ? <T>Import scripts</T> : <T>Import from t3.json</T>}
             </MenuGroupLabel>
-            <p className="px-2 pb-2 text-pretty text-sm text-muted-foreground">
-              <T>Add actions declared by this checkout without editing them first.</T>
-            </p>
+            {t3File.extraScripts.length === 0 ? (
+              <p className="px-2 pb-2 text-pretty text-sm text-muted-foreground">
+                <T>Add actions declared by this checkout without editing them first.</T>
+              </p>
+            ) : null}
           </MenuGroup>
           <MenuSeparator />
           {importableScripts.map((fileScript) => (
@@ -161,6 +181,11 @@ export function ProjectActionsSettings() {
                 </div>
                 <div className="truncate font-mono text-muted-foreground">{fileScript.command}</div>
               </div>
+              {t3File.extraScripts.includes(fileScript) ? (
+                <span className="shrink-0 text-xs text-muted-foreground">
+                  <T>Additional file</T>
+                </span>
+              ) : null}
             </MenuItem>
           ))}
         </MenuPopup>
@@ -184,6 +209,83 @@ export function ProjectActionsSettings() {
         )
       }
     >
+      {!isEnvironmentScope && representativeMember ? (
+        <>
+          <SettingsRow
+            serverScoped
+            settingKeys={["additionalProjectScriptsPath"]}
+            mixed={mixedPaths}
+            title={gt`Additional scripts file`}
+            description={gt`Read scripts alongside t3.json. Use a project-relative path, ~/ or an absolute path on the project's machine.`}
+            control={
+              <div className="flex items-center gap-1">
+                <DraftInput
+                  key={JSON.stringify([
+                    representativeMember.environmentId,
+                    representativeMember.id,
+                  ])}
+                  size="sm"
+                  className="w-full sm:w-64"
+                  dir="ltr"
+                  spellCheck={false}
+                  disabled={!canWriteSettings || saving}
+                  value={mixedPaths ? "" : path}
+                  onCommit={savePath}
+                  normalizeDraft={resolvePastedPath}
+                  placeholder={mixedPaths ? gt`Mixed` : "~/.config/t3/scripts.json"}
+                  aria-label={gt`Additional scripts file`}
+                />
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label={gt`Search project files`}
+                  disabled={!canWriteSettings || saving}
+                  onClick={() => setPicking(true)}
+                >
+                  <FolderOpenIcon />
+                </Button>
+                {path && !mixedPaths ? (
+                  <Button
+                    size="icon-sm"
+                    variant="ghost"
+                    aria-label={gt`Refresh`}
+                    onClick={t3File.refresh}
+                  >
+                    <RefreshCwIcon />
+                  </Button>
+                ) : null}
+              </div>
+            }
+          />
+          {t3File.extraInvalid ? (
+            <SettingsRow
+              title={gt`Cannot load additional scripts`}
+              description={t3File.extraError ?? gt`Use a JSON file with a scripts array.`}
+              className="text-warning"
+            />
+          ) : null}
+          {picking ? (
+            <CommandDialog open onOpenChange={setPicking}>
+              <CommandDialogPopup
+                aria-label={gt`Additional scripts file`}
+                className="overflow-hidden"
+                onBackdropPointerDown={() => setPicking(false)}
+              >
+                <ProjectFileSearch
+                  setOpen={setPicking}
+                  target={{
+                    environmentId: representativeMember.environmentId,
+                    cwd: representativeMember.workspaceRoot,
+                    projectName: representativeMember.title,
+                  }}
+                  actionLabel={gt`Select file`}
+                  onSelect={savePath}
+                />
+              </CommandDialogPopup>
+            </CommandDialog>
+          ) : null}
+        </>
+      ) : null}
       {mixed ? (
         <SettingsRow
           title={gt`Different actions across checkouts`}
@@ -225,7 +327,7 @@ export function ProjectActionsSettings() {
           </Button>
         }
       />
-      {t3File.status === "invalid" ? (
+      {t3File.invalid ? (
         <SettingsRow
           title={gt`t3.json is invalid`}
           description={gt`A t3.json exists in this checkout but fails to parse, so every action and icon it declares is ignored. Check the JSON syntax and icon values.`}
