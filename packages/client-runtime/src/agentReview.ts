@@ -35,7 +35,34 @@ export const reviewCommands = [
   },
 ] as const;
 export const reviewOnceLabel = msg("Review this request only");
-export const showReviewOnceButtonLabel = msg("Show the one-time review button in the composer");
+export const showReviewOnceButtonLabel = msg("Show the review button in the composer");
+export const reviewButtonHint = msg("Press and hold to choose a review mode");
+export const reviewButtonOptions = [
+  { mode: "off", label: msg({ context: "review mode" })`Off` },
+  { mode: "once", label: msg({ context: "review mode" })`Just once` },
+  { mode: "on", label: msg({ context: "review mode" })`Ongoing` },
+] as const;
+export const reviewHoldDelay = 300;
+export const reviewSlideThreshold = 12;
+
+type Point = { readonly x: number; readonly y: number };
+
+export function reviewSlideMode(
+  dx: number,
+  dy: number,
+  point: Point,
+  picker: (Point & { readonly width: number; readonly height: number }) | undefined,
+): ReviewMode | null {
+  // Near a screen edge the picker shifts away from the trigger. A direct hit wins over direction.
+  if (picker && point.y >= picker.y && point.y < picker.y + picker.height) {
+    const column = Math.floor(((point.x - picker.x) * reviewButtonOptions.length) / picker.width);
+    const option = reviewButtonOptions[column];
+    if (option) return option.mode;
+  }
+  if (Math.max(Math.abs(dx), Math.abs(dy)) > 155) return null;
+  return dx < -30 ? "off" : dx > 30 ? "on" : "once";
+}
+
 const reviewHistoryLabels = {
   on: msg("Ongoing review enabled"),
   once: reviewOnceLabel,
@@ -61,12 +88,13 @@ export function reviewHistoryLabel(item: OrchestrationV2TurnItem | undefined) {
 }
 
 export type ReviewCommand = (typeof reviewCommands)[number]["command"];
-export type OnReview = (mode: PendingReview["mode"]) => void;
+export type ReviewMode = NonNullable<OrchestrationMessageContext["review"]>;
+export type OnReview = (mode: ReviewMode) => void;
 export function parseReview(text: string) {
   const value = text.trim().toLowerCase();
   return reviewCommands.find((item) => "/" + item.command === value);
 }
-type PendingReview = { readonly mode: NonNullable<OrchestrationMessageContext["review"]> };
+type PendingReview = { readonly mode: ReviewMode };
 const pendingReviews = Atom.make<ReadonlyMap<string, PendingReview>>(new Map()).pipe(
   Atom.keepAlive,
 );

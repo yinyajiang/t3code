@@ -1217,7 +1217,7 @@ const SETTINGS_ROWS = [
     id: "agent-review-once-button",
     title: showReviewOnceButtonLabel,
     to: "/settings/threads",
-    searchTerms: [msg("Agent Review"), "/review-once"],
+    searchTerms: [msg("Agent Review"), "/review-once", "/review-on", "/review-off"],
     environmentOnly: true,
     scope: "project-defaults",
   },

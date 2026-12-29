@@ -5,7 +5,6 @@ import {
   pendingReviewAtom,
   reviewDescription,
   reviewOnceButtonVisible,
-  reviewOnceLabel,
   cancelReview,
   clearReview,
   chooseReviewer,
@@ -153,6 +152,7 @@ import {
 import { useSubmitAfterNativeImages } from "./useSubmitAfterNativeImages";
 import { ComposerCommandPopover } from "./ComposerCommandPopover";
 import { ComposerPopoverAnchor } from "./ComposerPopoverAnchor";
+import { ComposerReviewButton } from "./ComposerReviewButton";
 import { ComposerQueuedEditAttachments } from "./ComposerQueuedEdit";
 import { watchShownPage } from "./threadForkNavigation";
 import { useComposerCommandMenu } from "./use-composer-command-menu";
@@ -1021,16 +1021,13 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     onReview &&
     reviewOnceButtonVisible(props.serverConfig?.settings, props.selectedThread.projectId) &&
     (compactEditor.isExpanded || !hasInlineExtras) ? (
-      <ComposerInlineControl
-        size={usesLargeControls ? "large" : "regular"}
-        icon="eye"
-        iconOnly
-        showChevron={false}
-        label={messages(reviewOnceLabel)}
+      <ComposerReviewButton
+        key={composerDraftKey}
+        large={usesLargeControls}
         disabled={isEditorLocked}
-        selected={pendingReview?.mode === "once"}
-        onPress={() => {
-          onReview("once");
+        mode={pendingReview?.mode}
+        onReview={(mode) => {
+          onReview(mode);
           inputRef.current?.focus();
         }}
       />

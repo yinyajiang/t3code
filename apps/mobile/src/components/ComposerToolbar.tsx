@@ -51,7 +51,6 @@ export function ComposerInlineControl(props: {
   const reducedMotion = useReducedMotion();
   // Keep the picker anchored to its parent while the editor changes height.
   const animatesLabel = props.iconOnly !== undefined;
-  const standaloneIcon = props.iconOnly && props.showChevron === false;
   const iconSize = props.size === "large" ? 20 : smallIconSize;
   return (
     <Animated.View
@@ -67,10 +66,7 @@ export function ComposerInlineControl(props: {
         accessibilityState={
           props.static ? undefined : { disabled: props.disabled, selected: props.selected }
         }
-        className={cn(
-          "flex-row items-center gap-2 rounded-xl px-2 active:bg-subtle",
-          standaloneIcon ? "size-[44px] justify-center android:size-[48px]" : "h-[44px]",
-        )}
+        className="h-[44px] flex-row items-center gap-2 rounded-xl px-2 active:bg-subtle"
         disabled={props.disabled || props.static}
         onPress={props.onPress}
         style={{ opacity: props.disabled ? 0.45 : 1 }}

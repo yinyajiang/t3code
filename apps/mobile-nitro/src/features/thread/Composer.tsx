@@ -2,7 +2,6 @@ import {
   pendingReviewAtom,
   reviewDescription,
   reviewOnceButtonVisible,
-  reviewOnceLabel,
   parseReview,
   reviewForSend,
   withPendingReview,
@@ -219,12 +218,12 @@ import {
 import { resolveComposerSendPresentation } from "./sendPresentation.ts";
 import { useFormattingLocale, useMessages } from "../../i18n/messages.ts";
 import { useThreadContentInsets } from "./embedWidth.ts";
+import { REVIEW_BUTTON, useComposerReviewButton } from "./ComposerReviewButton.tsx";
 import { PendingUserInputCard, StopOverlay } from "./RequestCards.tsx";
 import { useBarLineBeside } from "../../ui/bottomInsets.ts";
 
 // apps/mobile's composer: a 44 pt row in a pill (48 pt on phone, 62 pt / r31 on iPad split).
 const BUTTON = 44;
-const REVIEW_BUTTON = 48;
 // About six lines before the draft scrolls inside the composer.
 const MAX_INPUT_HEIGHT = 140;
 // apps/mobile's body role; the inset centres one line on the 44 pt buttons.
@@ -1863,38 +1862,26 @@ export const Composer = memo(function Composer(props: {
     );
   const hasInlineExtras =
     (!showAttachmentStrip && attachments.length > 0) || compactControl !== null;
-  const reviewControl =
-    local.onReview &&
-    reviewOnceButtonVisible(picks.config?.settings, picks.projectId) &&
-    (expanded || !hasInlineExtras) ? (
-      <Pressable
-        accessibilityTitle={m(reviewOnceLabel)}
-        disabled={!editable || sendInFlight}
-        layout={{
-          width: REVIEW_BUTTON,
-          height: REVIEW_BUTTON,
-          alignItems: "center",
-          justifyContent: "center",
-        }}
-        onPress={() => {
-          local.onReview?.("once");
-          editor.current?.focus();
-        }}
-      >
-        <Icon
-          name="eye"
-          size={usesLargeControls ? 20 : 18}
-          color={pendingReview?.mode === "once" ? theme.foreground : theme.muted}
-        />
-      </Pressable>
-    ) : null;
+  const review = useComposerReviewButton({
+    visible:
+      !!local.onReview &&
+      reviewOnceButtonVisible(picks.config?.settings, picks.projectId) &&
+      (expanded || !hasInlineExtras),
+    disabled: !editable || sendInFlight || dictating,
+    large: usesLargeControls,
+    mode: pendingReview?.mode,
+    onReview: (mode) => {
+      local.onReview?.(mode);
+      editor.current?.focus();
+    },
+  });
   const trailingControls = (
     <>
       {compactControl}
       {/* The expanded row spells out the model, as apps/mobile's expanded toolbar does. */}
       <ModelChip threadRef={props.threadRef} compact={!expanded} summary={summary} />
       {expanded ? <View layout={{ flex: 1 }} /> : null}
-      {reviewControl}
+      {review.button}
       {dictation.isAvailable || dictating ? (
         <RoundButton
           icon={phase === "recording" ? "stop.fill" : "mic"}
@@ -1962,7 +1949,7 @@ export const Composer = memo(function Composer(props: {
     }),
     [sides.left, sides.right, composerBottom],
   );
-  const rowPaddingVertical = (minHeight - (reviewControl ? REVIEW_BUTTON : BUTTON)) / 2;
+  const rowPaddingVertical = (minHeight - (review.button ? REVIEW_BUTTON : BUTTON)) / 2;
   const pillContainerLayout = useMemo(
     () => ({
       minHeight,
@@ -1973,7 +1960,7 @@ export const Composer = memo(function Composer(props: {
     }),
     [minHeight, rowPadding, rowPaddingVertical],
   );
-  const needsInlineSpace = hasInlineExtras || reviewControl !== null;
+  const needsInlineSpace = hasInlineExtras || review.button !== null;
   const textLayout = useMemo(
     () => ({
       flex: 1,
@@ -1987,7 +1974,7 @@ export const Composer = memo(function Composer(props: {
     }),
     [expanded, needsInlineSpace, editorHeight, rowPadding],
   );
-  return (
+  const composer = (
     <View
       ref={(view) => {
         if (view === null) return;
@@ -2133,6 +2120,7 @@ export const Composer = memo(function Composer(props: {
           {message}
         </Text>
       )}
+      {review.picker}
       <ComposerSurface radius={pillRadius}>
         {showAttachmentStrip ? (
           <View layout={{ paddingLeft: 14, paddingRight: 14, paddingTop: 12, paddingBottom: 2 }}>
@@ -2294,6 +2282,7 @@ export const Composer = memo(function Composer(props: {
             </View>
           ) : null}
         </View>
+        {review.backdrop}
       </ComposerSurface>
       {operateDenied ? (
         <Text fontSize={12} color={theme.muted} layout={{ paddingLeft: 16, paddingRight: 16 }}>
@@ -2301,5 +2290,12 @@ export const Composer = memo(function Composer(props: {
         </Text>
       ) : null}
     </View>
+  );
+  // KeyboardInset keeps its last child anchored above the keyboard.
+  return (
+    <>
+      {review.backdrop}
+      {composer}
+    </>
   );
 });

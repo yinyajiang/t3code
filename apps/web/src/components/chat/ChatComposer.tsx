@@ -1,9 +1,10 @@
 import {
   parseReview,
   reviewOnceButtonVisible,
-  reviewOnceLabel,
   type OnReview,
+  type ReviewMode,
 } from "@t3tools/client-runtime/agent-review";
+import { ComposerReviewButton } from "./ComposerReviewButton";
 import { copySnapshot } from "./copySnapshot";
 import { composerRequiresModifier } from "@t3tools/client-runtime/composer-shortcut-context";
 import { voiceMessageDuration } from "@t3tools/shared/speech";
@@ -330,12 +331,11 @@ import { observeResize } from "~/lib/observeResize";
 const isEnvironmentRequestInvalidError = Schema.is(EnvironmentRequestInvalidError);
 import { toastManager } from "../ui/toast";
 
-import { ArrowRightIcon, BuildingIcon, EyeIcon, PlayIcon, ReplyIcon } from "lucide-react";
+import { ArrowRightIcon, BuildingIcon, PlayIcon, ReplyIcon } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
 import { assistantCitationLabel } from "@t3tools/shared/assistantCitations";
 import { openAssistantCitation, sideChatParentId } from "../../lib/assistantCitationNavigation";
 import { Button } from "../ui/button";
-import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { closeOpenPopups } from "../ui/open-popups";
 import { Spinner } from "../ui/spinner";
 import { useManagedPolicy } from "../../state/managedPolicy";
@@ -573,6 +573,7 @@ export interface ChatComposerProps {
   sideChatDisabledReason?: string | null;
   onForkLatest?: ForkLatest | undefined;
   onReview?: OnReview | undefined;
+  pendingReviewMode?: ReviewMode | undefined;
   /** Arms a fresh session for the next message; absent where `/clear` is unavailable. */
   onFreshSession?: (() => void) | undefined;
   environmentUnavailable: {
@@ -5094,8 +5095,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         onRemoveFile={removeComposerFileFromDraft}
       />
     ) : null;
-  const reviewOnce = useStableCallback(() => {
-    props.onReview?.("once");
+  const selectReview = useStableCallback((mode: ReviewMode) => {
+    props.onReview?.(mode);
     composerEditorRef.current?.focus();
   });
   const composerAttachButton =
@@ -5596,22 +5597,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 reviewOnceButtonVisible(settings, activeProjectId) &&
                 !projectSelectionRequired &&
                 !speechInput.freezesEditor ? (
-                  <SharedTooltipTrigger
-                    render={
-                      <Button
-                        type="button"
-                        variant="ghost-muted"
-                        size="icon-sm"
-                        className="me-2"
-                        aria-label={m(reviewOnceLabel)}
-                        onPointerDown={(event) => event.preventDefault()}
-                        onClick={reviewOnce}
-                      />
-                    }
-                    label={m(reviewOnceLabel)}
-                  >
-                    <EyeIcon aria-hidden="true" />
-                  </SharedTooltipTrigger>
+                  <ComposerReviewButton
+                    key={scopedThreadKey(routeThreadRef)}
+                    mode={props.pendingReviewMode}
+                    onReview={selectReview}
+                  />
                 ) : null}
                 {keys.length > 0 ? (
                   <Button
