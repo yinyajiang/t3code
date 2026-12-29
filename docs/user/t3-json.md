@@ -88,4 +88,6 @@ In **Settings → Projects → Actions**, enter an **Additional scripts file** o
 
 Use the same `{ "scripts": [...] }` format as `t3.json`. Other fields are ignored. The checkout's `t3.json` takes precedence when names match ignoring case or commands match exactly. Import the actions you want. Refresh to discover new entries or clear the path to stop reading the file. Neither operation changes actions already imported.
 
+A project can have one `runOnWorktreeCreate` action and one `runOnSettle` action. Saving or importing another one in Settings moves the role to it. To run several commands at either point, combine them in one action.
+
 > Note: In multi-repo projects, only the project folder's `t3.json` is read—nested repo `t3.json` files are ignored.

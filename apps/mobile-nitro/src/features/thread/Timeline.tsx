@@ -101,6 +101,7 @@ import {
   citeSelection,
   openQuoteAssistantMessageSheet,
 } from "./AssistantCitationSheet.tsx";
+import { AssistantMarkdown } from "./AssistantMarkdown.tsx";
 import { ForkButton } from "./ForkButton.tsx";
 import { GuestBubbleTint, GuestMessageName } from "./guestMessageStyle.tsx";
 import { MessageMarkdown, useThreadLinkPress } from "./MessageMarkdown.tsx";
@@ -994,7 +995,7 @@ const AssistantMessage = memo(function AssistantMessage(props: {
   return (
     <View layout={props.showMeta ? ASSISTANT_OUTER_META : ASSISTANT_OUTER_COMPACT}>
       {hasText ? (
-        <MessageMarkdown
+        <AssistantMarkdown
           threadRef={threadRef}
           workspaceRoot={workspaceRoot}
           text={shownText}
@@ -1437,7 +1438,7 @@ function WorkRowDetail(props: {
     return (
       <View layout={{ paddingLeft: 28, paddingTop: 4, paddingBottom: 4, gap: 6 }}>
         {text ? (
-          <MessageMarkdown
+          <AssistantMarkdown
             threadRef={threadRef}
             workspaceRoot={workspaceRoot}
             text={text}
@@ -1916,7 +1917,7 @@ function ProposedPlan(props: { readonly planId: string; readonly markdown: strin
             </Pressable>
           ) : null}
         </View>
-        <MessageMarkdown
+        <AssistantMarkdown
           threadRef={threadRef}
           workspaceRoot={workspaceRoot}
           onCite={onCite}
@@ -2180,7 +2181,7 @@ function SentMessageEntry(props: { readonly itemId: string; readonly text: strin
   const hasText = props.text.trim().length > 0;
   return (
     <View layout={SENT_MESSAGE_OUTER}>
-      <MessageMarkdown
+      <AssistantMarkdown
         threadRef={threadRef}
         workspaceRoot={workspaceRoot}
         onCite={onCite}
