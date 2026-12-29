@@ -2276,6 +2276,7 @@ export function ThreadsSettingsPanel() {
   const reviewerEntry = reviewerEntries.find((entry) => entry.instanceId === reviewer?.instanceId);
   const mixedReview = useScopedSettingsMixed(["agentReviewInstructions"]);
   const mixedReviewer = useScopedSettingsMixed(["agentReviewModelSelection"]);
+  const reviewOnceButtonSetting = setting("agent-review-once-button");
 
   const scopeKey = targets.map((target) => `${target.environmentId}:${target.projectId}`).join(",");
   const clearReviewer = () => updateSettings({ agentReviewModelSelection: null });
@@ -2391,6 +2392,19 @@ export function ThreadsSettingsPanel() {
           />
         </div>
       </SettingsRow>
+      <SettingsRow
+        serverScoped
+        settingKeys={["showReviewOnceButton"]}
+        {...reviewOnceButtonSetting}
+        control={
+          <ScopedSwitch
+            settingKeys={["showReviewOnceButton"]}
+            checked={settings.showReviewOnceButton}
+            onCheckedChange={(checked) => updateSettings({ showReviewOnceButton: checked })}
+            aria-label={reviewOnceButtonSetting.title}
+          />
+        }
+      />
     </SettingsSection>
   );
   return (

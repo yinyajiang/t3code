@@ -3,6 +3,7 @@ import * as Equal from "effect/Equal";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import type { ProjectId, EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ServerConfig } from "@t3tools/contracts/server";
+import type { ServerSettings } from "@t3tools/contracts/settings";
 import {
   pickModelSelection,
   getProviderOptionDescriptors,
@@ -33,11 +34,22 @@ export const reviewCommands = [
     description: msg("Turn off automatic review and fixes from the next message on"),
   },
 ] as const;
+export const reviewOnceLabel = msg("Review this request only");
+export const showReviewOnceButtonLabel = msg("Show the one-time review button in the composer");
 const reviewHistoryLabels = {
   on: msg("Ongoing review enabled"),
-  once: msg("Review this request only"),
+  once: reviewOnceLabel,
   off: msg("Ongoing review disabled"),
 };
+
+export function reviewOnceButtonVisible(
+  settings: ServerSettings | undefined,
+  projectId: ProjectId | null,
+) {
+  if (!settings) return false;
+  const overrides = projectId === null ? undefined : settings.projectSettingsOverrides[projectId];
+  return overrides?.showReviewOnceButton ?? settings.showReviewOnceButton;
+}
 
 export function reviewHistoryLabel(item: OrchestrationV2TurnItem | undefined) {
   return item?.type === "user_message" &&

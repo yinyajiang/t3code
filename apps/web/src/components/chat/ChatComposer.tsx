@@ -1,4 +1,9 @@
-import { parseReview, type OnReview } from "@t3tools/client-runtime/agent-review";
+import {
+  parseReview,
+  reviewOnceButtonVisible,
+  reviewOnceLabel,
+  type OnReview,
+} from "@t3tools/client-runtime/agent-review";
 import { copySnapshot } from "./copySnapshot";
 import { composerRequiresModifier } from "@t3tools/client-runtime/composer-shortcut-context";
 import { voiceMessageDuration } from "@t3tools/shared/speech";
@@ -325,11 +330,12 @@ import { observeResize } from "~/lib/observeResize";
 const isEnvironmentRequestInvalidError = Schema.is(EnvironmentRequestInvalidError);
 import { toastManager } from "../ui/toast";
 
-import { ArrowRightIcon, BuildingIcon, PlayIcon, ReplyIcon } from "lucide-react";
+import { ArrowRightIcon, BuildingIcon, EyeIcon, PlayIcon, ReplyIcon } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
 import { assistantCitationLabel } from "@t3tools/shared/assistantCitations";
 import { openAssistantCitation, sideChatParentId } from "../../lib/assistantCitationNavigation";
 import { Button } from "../ui/button";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { closeOpenPopups } from "../ui/open-popups";
 import { Spinner } from "../ui/spinner";
 import { useManagedPolicy } from "../../state/managedPolicy";
@@ -5088,6 +5094,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         onRemoveFile={removeComposerFileFromDraft}
       />
     ) : null;
+  const reviewOnce = useStableCallback(() => {
+    props.onReview?.("once");
+    composerEditorRef.current?.focus();
+  });
   const composerAttachButton =
     showComposerAttachAction && !speechInput.freezesEditor ? (
       <ComposerAttachButton
@@ -5582,6 +5592,27 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 )}
               >
                 {composerAttachButton ? <div className="me-2">{composerAttachButton}</div> : null}
+                {props.onReview &&
+                reviewOnceButtonVisible(settings, activeProjectId) &&
+                !projectSelectionRequired &&
+                !speechInput.freezesEditor ? (
+                  <SharedTooltipTrigger
+                    render={
+                      <Button
+                        type="button"
+                        variant="ghost-muted"
+                        size="icon-sm"
+                        className="me-2"
+                        aria-label={m(reviewOnceLabel)}
+                        onPointerDown={(event) => event.preventDefault()}
+                        onClick={reviewOnce}
+                      />
+                    }
+                    label={m(reviewOnceLabel)}
+                  >
+                    <EyeIcon aria-hidden="true" />
+                  </SharedTooltipTrigger>
+                ) : null}
                 {keys.length > 0 ? (
                   <Button
                     type="button"

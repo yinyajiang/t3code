@@ -5,6 +5,7 @@ import {
   reviewerOptionMenus,
   commonReviewModels,
   noReviewerConfigs,
+  showReviewOnceButtonLabel,
 } from "@t3tools/client-runtime/agent-review";
 import { useAtomValue } from "@effect/atom-react";
 import { MenuOverlay } from "../../ui/MenuButton.tsx";
@@ -86,6 +87,7 @@ const PAGE_PROJECT_KEYS: Record<ServerSettingsPage, readonly ProjectScopedServer
   threads: [
     "agentReviewModelSelection",
     "agentReviewInstructions",
+    "showReviewOnceButton",
     "defaultThreadEnvMode",
     "defaultRuntimeMode",
     "responseStreamingMode",
@@ -848,6 +850,16 @@ export function ServerSettingsScreen() {
                   disabled={disabledFor("agentReviewInstructions")}
                   value={uniform("agentReviewInstructions")}
                   save={(value) => write({ agentReviewInstructions: value })}
+                />
+                <ToggleRow
+                  title={m(showReviewOnceButtonLabel)}
+                  description={
+                    managed("showReviewOnceButton") ??
+                    (isMixed("showReviewOnceButton") ? m(msg("Mixed")) : undefined)
+                  }
+                  value={uniform("showReviewOnceButton") ?? false}
+                  disabled={disabledFor("showReviewOnceButton")}
+                  onChange={(value) => write({ showReviewOnceButton: value })}
                 />
               </GroupedSection>
             ) : null}

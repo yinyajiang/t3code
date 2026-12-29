@@ -4,6 +4,7 @@ import {
   reviewerOptionMenus,
   commonReviewModels,
   noReviewerConfigs,
+  showReviewOnceButtonLabel,
 } from "@t3tools/client-runtime/agent-review";
 import { useAtomValue } from "@effect/atom-react";
 import { environmentServerConfigsAtom } from "../../state/server";
@@ -84,6 +85,7 @@ const PAGE_PROJECT_KEYS: Record<SettingsPage, readonly ProjectScopedServerSettin
   threads: [
     "agentReviewModelSelection",
     "agentReviewInstructions",
+    "showReviewOnceButton",
     "defaultThreadEnvMode",
     "defaultRuntimeMode",
     "responseStreamingMode",
@@ -576,6 +578,14 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                         {managed("agentReviewModelSelection", "agentReviewInstructions")}
                       </Text>
                     ) : null}
+                    <SettingsSwitchRow
+                      icon="eye"
+                      label={m(showReviewOnceButtonLabel)}
+                      subtitle={managed("showReviewOnceButton")}
+                      value={uniform("showReviewOnceButton")}
+                      disabled={disabledFor("showReviewOnceButton")}
+                      onValueChange={(value) => write({ showReviewOnceButton: value })}
+                    />
                   </SettingsSection>
                 ) : null}
                 <SettingsSection title={gt`Preview browser`}>

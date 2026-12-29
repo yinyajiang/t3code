@@ -4,6 +4,7 @@ import { isMacPlatform, isWindowsPlatform, normalizeSearchText } from "~/lib/uti
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { STATIC_KEYBINDING_COMMANDS, type KeybindingCommand } from "@t3tools/contracts/keybindings";
 import { languageSearchTerms } from "@t3tools/client-runtime/locales";
+import { showReviewOnceButtonLabel } from "@t3tools/client-runtime/agent-review";
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import {
   sourceControlClients,
@@ -1209,6 +1210,14 @@ const SETTINGS_ROWS = [
     title: msg("Additional review instructions"),
     to: "/settings/threads",
     searchTerms: [msg("Agent Review")],
+    environmentOnly: true,
+    scope: "project-defaults",
+  },
+  {
+    id: "agent-review-once-button",
+    title: showReviewOnceButtonLabel,
+    to: "/settings/threads",
+    searchTerms: [msg("Agent Review"), "/review-once"],
     environmentOnly: true,
     scope: "project-defaults",
   },

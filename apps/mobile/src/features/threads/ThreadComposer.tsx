@@ -4,6 +4,8 @@ import {
   mobileReviewCommand,
   pendingReviewAtom,
   reviewDescription,
+  reviewOnceButtonVisible,
+  reviewOnceLabel,
   cancelReview,
   clearReview,
   chooseReviewer,
@@ -1013,6 +1015,26 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
         onPress={compactBeforeSend.toggleKeepFullHistory}
       />
     ) : null;
+  const hasInlineExtras =
+    (!showAttachmentStrip && stripAttachments.length > 0) || compactControl !== null;
+  const reviewControl =
+    onReview &&
+    reviewOnceButtonVisible(props.serverConfig?.settings, props.selectedThread.projectId) &&
+    (compactEditor.isExpanded || !hasInlineExtras) ? (
+      <ComposerInlineControl
+        size={usesLargeControls ? "large" : "regular"}
+        icon="eye"
+        iconOnly
+        showChevron={false}
+        label={messages(reviewOnceLabel)}
+        disabled={isEditorLocked}
+        selected={pendingReview?.mode === "once"}
+        onPress={() => {
+          onReview("once");
+          inputRef.current?.focus();
+        }}
+      />
+    ) : null;
 
   return (
     <Animated.View
@@ -1192,9 +1214,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                 style={[
                   {
                     minWidth:
-                      compactEditor.isExpanded ||
-                      stripAttachments.length > 0 ||
-                      compactControl !== null
+                      compactEditor.isExpanded || hasInlineExtras || reviewControl !== null
                         ? 0
                         : INLINE_EDITOR_MIN_WIDTH,
                   },
@@ -1394,6 +1414,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                 >
                   {compactControl}
                   {modelControl}
+                  {reviewControl}
                 </Animated.View>
                 <ComposerDictationButton
                   size={usesLargeControls ? "large" : "regular"}

@@ -1,6 +1,8 @@
 import {
   pendingReviewAtom,
   reviewDescription,
+  reviewOnceButtonVisible,
+  reviewOnceLabel,
   parseReview,
   reviewForSend,
   withPendingReview,
@@ -222,6 +224,7 @@ import { useBarLineBeside } from "../../ui/bottomInsets.ts";
 
 // apps/mobile's composer: a 44 pt row in a pill (48 pt on phone, 62 pt / r31 on iPad split).
 const BUTTON = 44;
+const REVIEW_BUTTON = 48;
 // About six lines before the draft scrolls inside the composer.
 const MAX_INPUT_HEIGHT = 140;
 // apps/mobile's body role; the inset centres one line on the 44 pt buttons.
@@ -696,7 +699,6 @@ export const Composer = memo(function Composer(props: {
   // apps/mobile's useComposerChrome: 9 pt around the large row, 2 pt above and below the regular one.
   const minHeight = usesLargeControls ? 62 : 48;
   const rowPadding = usesLargeControls ? 9 : 0;
-  const rowPaddingVertical = usesLargeControls ? 9 : 2;
   const pillRadius = minHeight / 2;
   // Matches apps/mobile's ComposerSurface: align large controls with iPad/Duo portrait sidebar picker.
   const duoPortraitOffset = chromePosture === "duo-unfolded-portrait" ? -3 : 0;
@@ -1859,12 +1861,40 @@ export const Composer = memo(function Composer(props: {
         enabled={canOperate}
       />
     );
+  const hasInlineExtras =
+    (!showAttachmentStrip && attachments.length > 0) || compactControl !== null;
+  const reviewControl =
+    local.onReview &&
+    reviewOnceButtonVisible(picks.config?.settings, picks.projectId) &&
+    (expanded || !hasInlineExtras) ? (
+      <Pressable
+        accessibilityTitle={m(reviewOnceLabel)}
+        disabled={!editable || sendInFlight}
+        layout={{
+          width: REVIEW_BUTTON,
+          height: REVIEW_BUTTON,
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+        onPress={() => {
+          local.onReview?.("once");
+          editor.current?.focus();
+        }}
+      >
+        <Icon
+          name="eye"
+          size={usesLargeControls ? 20 : 18}
+          color={pendingReview?.mode === "once" ? theme.foreground : theme.muted}
+        />
+      </Pressable>
+    ) : null;
   const trailingControls = (
     <>
       {compactControl}
       {/* The expanded row spells out the model, as apps/mobile's expanded toolbar does. */}
       <ModelChip threadRef={props.threadRef} compact={!expanded} summary={summary} />
       {expanded ? <View layout={{ flex: 1 }} /> : null}
+      {reviewControl}
       {dictation.isAvailable || dictating ? (
         <RoundButton
           icon={phase === "recording" ? "stop.fill" : "mic"}
@@ -1932,6 +1962,7 @@ export const Composer = memo(function Composer(props: {
     }),
     [sides.left, sides.right, composerBottom],
   );
+  const rowPaddingVertical = (minHeight - (reviewControl ? REVIEW_BUTTON : BUTTON)) / 2;
   const pillContainerLayout = useMemo(
     () => ({
       minHeight,
@@ -1942,19 +1973,19 @@ export const Composer = memo(function Composer(props: {
     }),
     [minHeight, rowPadding, rowPaddingVertical],
   );
-  const hasCompactAttachments = attachments.length > 0 || compactControl !== null;
+  const needsInlineSpace = hasInlineExtras || reviewControl !== null;
   const textLayout = useMemo(
     () => ({
       flex: 1,
       // apps/mobile's INLINE_EDITOR_MIN_WIDTH: the draft keeps its share of the
-      // one-row composer unless attachments or the compaction control need it.
-      minWidth: expanded || hasCompactAttachments ? 0 : ("40%" as const),
+      // one-row composer unless attachments or extra controls need it.
+      minWidth: expanded || needsInlineSpace ? 0 : ("40%" as const),
       height: editorHeight,
       // apps/mobile's inline editor starts 4 pt after the attach button.
       marginLeft: expanded ? EXPANDED_TEXT_INSET - rowPadding : 2,
       marginRight: expanded ? EXPANDED_TEXT_INSET - rowPadding : 0,
     }),
-    [expanded, hasCompactAttachments, editorHeight, rowPadding],
+    [expanded, needsInlineSpace, editorHeight, rowPadding],
   );
   return (
     <View
@@ -2127,7 +2158,7 @@ export const Composer = memo(function Composer(props: {
           </View>
         ) : null}
         <View ref={pillRow} layout={pillContainerLayout}>
-          <View layout={{ flexDirection: "row", alignItems: "flex-end", gap: 2 }}>
+          <View layout={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
             {expanded ? null : attachButton}
             <View layout={textLayout}>
               <ComposerEditor
