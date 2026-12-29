@@ -175,7 +175,7 @@ jobs:
       cli_archive: ${{ inputs.cli }}
       version: ${{ needs.plan.outputs.version }}
       ref: ${{ github.sha }}
-      release_channel: stable
+      release_channel: fork
       relay_client_tracing: false
       clerk_publishable_key: ""
       clerk_jwt_template: ""
@@ -198,7 +198,7 @@ jobs:
       cli_archive: ${{ github.event_name == 'push' || inputs.cli }}
       version: ${{ needs.plan.outputs.version }}
       ref: ${{ github.sha }}
-      release_channel: stable
+      release_channel: fork
       relay_client_tracing: false
       clerk_publishable_key: ""
       clerk_jwt_template: ""
