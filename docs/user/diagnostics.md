@@ -12,6 +12,8 @@ Configure under **Settings → Maintenance** (per environment):
 - **Provider update checks**: Enables checking for newer provider CLIs and updated model catalogs.
 - **Artifacts and logs / Delete now**: Manage disk cleanup ([Storage cleanup](./project-settings.md#storage-cleanup)) and database compaction ([Reclaim database space](./background-service.md#reclaim-database-space)).
 
+To keep the host awake while a thread waits to resume after a usage limit, turn on **Settings → Threads → Usage limits → Keep awake while waiting for usage limits to reset**. This works for both automatic resumes and **Resume at reset** in a single thread. Snoozing alone does not keep the host awake. Turning this on also enables **Keep awake while agents work**. Turning off that setting disables both.
+
 ## Diagnostics view
 
 Open **Settings → Maintenance → Diagnostics** (select an environment) to inspect:

@@ -16,6 +16,7 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 
 import { PULL_REQUEST_WATCH_CANDIDATE_CONDITION } from "../orchestration-v2/pullRequestWatch.ts";
+import { WaitingForUsage } from "../orchestration-v2/UsageLimitRecoveryWorker.ts";
 import * as OrchestrationEventStore from "../persistence/OrchestrationEventStore.ts";
 import { windowsPowerShellPath } from "@t3tools/shared/windowsSystem";
 import { forkParked } from "../serverActivation.ts";
@@ -324,7 +325,11 @@ export const layer = Layer.effectDiscard(
     if (command === undefined) return;
     const settings = yield* Settings.ServerSettingsService;
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-    const active = yield* activeWork(hasActiveWork);
+    const active = Stream.zipLatestWith(
+      yield* activeWork(hasActiveWork),
+      yield* WaitingForUsage,
+      (busy, waiting) => busy || waiting,
+    );
     const enabled = Stream.unwrap(
       Effect.gen(function* () {
         const changes = yield* settings.subscribeChanges;

@@ -2017,6 +2017,31 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
       },
     };
 
+    it.effect.each([
+      ["keepAwakeWhileAgentsWork", "keepAwakeWhileWaitingForUsage", false],
+      ["keepAwakeWhileWaitingForUsage", "keepAwakeWhileAgentsWork", true],
+    ] as const)("locking %s also locks %s to %s", ([source, dependent, value]) =>
+      Effect.gen(function* () {
+        const service = yield* ServerSettingsModule.ServerSettingsService;
+        const config = yield* ServerConfig.ServerConfig;
+        const fs = yield* FileSystem.FileSystem;
+        yield* fs.writeFileString(config.settingsPath, JSON.stringify({ [dependent]: !value }));
+        const settings = yield* service.getSettings;
+        assert.equal(settings[source], value);
+        assert.equal(settings[dependent], value);
+        assert.isTrue(service.managedPolicy?.lockedSettings.includes(dependent));
+        const rejected = yield* service.updateSettings({ [dependent]: !value }).pipe(Effect.flip);
+        assert.equal(rejected.managedSetting, dependent);
+      }).pipe(
+        Effect.provide(
+          layerServerSettings({
+            ...policy,
+            settings: { [source]: { value, locked: true } },
+          }),
+        ),
+      ),
+    );
+
     it.effect("uses policy defaults until the user picks something else", () =>
       Effect.gen(function* () {
         const service = yield* ServerSettingsModule.ServerSettingsService;

@@ -1811,6 +1811,8 @@
   "053874d81eaeaa89": "Limites de uso",
   "0b9bf3c26e587da8": "Retomar após limites de uso",
   "537b13fd9a0e132a": "Retoma as threads automaticamente quando os limites de uso delas forem redefinidos. Você pode cancelar a retomada automática em cada thread.",
+  "afb346d95c3a2481": "Manter ativo até a redefinição dos limites de uso",
+  "d6438e09074e5421": "Mantém o servidor ativo apenas enquanto uma conversa aguarda a retomada automática. Também ativa “Manter ativo enquanto os agentes trabalham”.",
   "f969738f6417c716": "Adiar até os limites serem redefinidos",
   "a2311e0445c5d648": "Adia as threads até os limites de uso delas serem redefinidos. Ative a retomada automática para continuar o agente após a redefinição.",
   "c3f360650bc87130": "Concluir automaticamente",

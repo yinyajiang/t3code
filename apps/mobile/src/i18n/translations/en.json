@@ -1811,6 +1811,8 @@
   "053874d81eaeaa89": "Usage limits",
   "0b9bf3c26e587da8": "Resume after usage limits",
   "537b13fd9a0e132a": "Automatically resume threads when their usage limits reset. You can cancel auto-resume in each thread.",
+  "afb346d95c3a2481": "Keep awake while waiting for usage limits to reset",
+  "d6438e09074e5421": "Keeps the server awake only while a thread is waiting to resume automatically. Also enables “Keep awake while agents work”.",
   "f969738f6417c716": "Snooze until limits reset",
   "a2311e0445c5d648": "Snooze threads until their usage limits reset. Enable auto-resume to continue the agent after the reset.",
   "c3f360650bc87130": "Auto-settle",

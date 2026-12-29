@@ -159,12 +159,18 @@ function migrateProviderDisplayNames(settings: ServerSettings): ServerSettings {
   return { ...settings, providerInstances, providerDisplayNamesMigrated: true };
 }
 
+const normalizeKeepAwake = (settings: ServerSettings): ServerSettings =>
+  settings.keepAwakeWhileWaitingForUsage && !settings.keepAwakeWhileAgentsWork
+    ? { ...settings, keepAwakeWhileAgentsWork: true }
+    : settings;
+
 const normalizeServerSettings = (
   settings: ServerSettings,
 ): Effect.Effect<ServerSettings, ServerSettingsError> =>
   encodeServerSettings(settings).pipe(
     Effect.flatMap(decodeServerSettings),
     Effect.map(normalizeProviderInstances),
+    Effect.map(normalizeKeepAwake),
     Effect.map((next) => withIdleCompaction(next, globalIdleCompaction(next))),
     Effect.map((next) => ({ ...next, ...deriveLegacyProjectOverrides(next) })),
     Effect.mapError(
@@ -1356,6 +1362,7 @@ const make = Effect.gen(function* () {
         });
       }
     }
+    settings = normalizeKeepAwake(settings);
     // Settings saved by a server that kept the mode in `compactIdleThreads` move
     // it to `idleCompaction`, so that switch goes to clients as a boolean. The
     // defaults gain the field too, which tells clients this server reads modes.

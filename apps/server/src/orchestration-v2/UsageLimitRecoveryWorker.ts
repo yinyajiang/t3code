@@ -1,3 +1,5 @@
+import * as Context from "effect/Context";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -22,7 +24,11 @@ const affectsLimitRecovery = (event: OrchestrationV2DomainEvent) =>
   event.type.startsWith("provider-session.") ||
   (event.type === "turn-item.updated" && event.payload.type === "error");
 
-const makeSweep = Effect.gen(function* () {
+export class WaitingForUsage extends Context.Service<WaitingForUsage, Stream.Stream<boolean>>()(
+  "t3/orchestration-v2/UsageLimitRecoveryWorker/WaitingForUsage",
+) {}
+
+const makeSweep = Effect.fnUntraced(function* (waiting: SubscriptionRef.SubscriptionRef<boolean>) {
   const projections = yield* ProjectionStore.ProjectionStoreV2;
   const threads = yield* ThreadManagement.ThreadManagementService;
   const orchestrator = yield* Orchestrator.OrchestratorV2;
@@ -44,7 +50,19 @@ const makeSweep = Effect.gen(function* () {
       now,
       autoResume: preferences.autoResumeLimitedThreads,
       snooze: preferences.snoozeLimitedThreads,
+      includePendingResumes: preferences.keepAwakeWhileWaitingForUsage,
     });
+    yield* SubscriptionRef.set(
+      waiting,
+      preferences.keepAwakeWhileWaitingForUsage &&
+        candidates.some(
+          ({ limitRecovery, latestRunId, usageLimitResetAt }) =>
+            limitRecovery?.autoResume === true &&
+            limitRecovery.runId === latestRunId &&
+            limitRecovery.resetAt === usageLimitResetAt &&
+            Date.parse(limitRecovery.resetAt) > nowMs,
+        ),
+    );
     let acted = false;
     for (const thread of candidates) {
       const command = limitRecoveryCommand(
@@ -81,10 +99,13 @@ const makeSweep = Effect.gen(function* () {
   });
 });
 
-export const layer = Layer.effectDiscard(
+export const layer = Layer.effect(
+  WaitingForUsage,
   Effect.gen(function* () {
-    const sweep = yield* makeSweep;
+    const waiting = yield* SubscriptionRef.make(false);
+    const sweep = yield* makeSweep(waiting);
     const scheduler = yield* Scheduler.Scheduler;
     yield* scheduler.register("usage-limit-recovery", sweep());
+    return SubscriptionRef.changes(waiting).pipe(Stream.changes);
   }),
 );

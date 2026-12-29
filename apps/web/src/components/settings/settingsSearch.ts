@@ -556,6 +556,16 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("Usage limits"), msg("usage quota rate limit reset recover continue")],
   },
   {
+    id: "keep-awake-while-waiting-for-usage",
+    title: msg("Keep awake while waiting for usage limits to reset"),
+    to: "/settings/threads",
+    scope: "environment-defaults",
+    searchTerms: [
+      msg("Usage limits"),
+      msg("caffeinate sleep prevent stay awake power laptop lid inhibit"),
+    ],
+  },
+  {
     id: "working-shelf",
     title: msg("Working section"),
     to: "/settings/general",

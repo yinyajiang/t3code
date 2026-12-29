@@ -565,6 +565,10 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.autoResumeLimitedThreads !== DEFAULT_UNIFIED_SETTINGS.autoResumeLimitedThreads
       ? [gt`Resume after usage limits`]
       : []),
+    ...(settings.keepAwakeWhileWaitingForUsage !==
+    DEFAULT_UNIFIED_SETTINGS.keepAwakeWhileWaitingForUsage
+      ? [gt`Keep awake while waiting for usage limits to reset`]
+      : []),
     ...(settings.snoozeLimitedThreads !== DEFAULT_UNIFIED_SETTINGS.snoozeLimitedThreads
       ? [gt`Snooze until limits reset`]
       : []),
@@ -772,6 +776,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       sidebarAutoSettleKeepPullRequests: DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleKeepPullRequests,
       sidebarAutoSettleOnMerge: DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleOnMerge,
       autoResumeLimitedThreads: DEFAULT_UNIFIED_SETTINGS.autoResumeLimitedThreads,
+      keepAwakeWhileWaitingForUsage: DEFAULT_UNIFIED_SETTINGS.keepAwakeWhileWaitingForUsage,
       snoozeLimitedThreads: DEFAULT_UNIFIED_SETTINGS.snoozeLimitedThreads,
       snoozePresets: DEFAULT_UNIFIED_SETTINGS.snoozePresets,
       responseStreamingMode: DEFAULT_UNIFIED_SETTINGS.responseStreamingMode,
@@ -2468,6 +2473,22 @@ export function ThreadsSettingsPanel() {
                 updateSettings({ autoResumeLimitedThreads: Boolean(checked) })
               }
               aria-label={gt`Resume after usage limits`}
+            />
+          }
+        />
+        <SettingsRow
+          serverScoped
+          {...setting("keep-awake-while-waiting-for-usage")}
+          description={gt`Keeps the server awake only while a thread is waiting to resume automatically. Also enables “Keep awake while agents work”.`}
+          settingKeys={["keepAwakeWhileWaitingForUsage"]}
+          control={
+            <ScopedSwitch
+              settingKeys={["keepAwakeWhileWaitingForUsage"]}
+              checked={settings.keepAwakeWhileWaitingForUsage}
+              onCheckedChange={(checked) =>
+                updateSettings({ keepAwakeWhileWaitingForUsage: Boolean(checked) })
+              }
+              aria-label={gt`Keep awake while waiting for usage limits to reset`}
             />
           }
         />

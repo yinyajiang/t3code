@@ -372,6 +372,24 @@ export function makeManagedSettings(
     (setting.locked ? locks : defaults).push({ path, segments, value: setting.value });
   }
 
+  // Publish implied locks too, so every client disables the dependent switch.
+  const work = settings.keepAwakeWhileAgentsWork;
+  const waiting = settings.keepAwakeWhileWaitingForUsage;
+  if (work?.locked && work.value === false && waiting?.locked && waiting.value === true) {
+    return {
+      _tag: "Invalid",
+      reason: "Waiting for usage requires keeping awake while agents work",
+    };
+  }
+  if (work?.locked && work.value === false && !waiting?.locked) {
+    const path = "keepAwakeWhileWaitingForUsage";
+    locks.push({ path, segments: [path], value: false });
+  }
+  if (waiting?.locked && waiting.value === true && !work?.locked) {
+    const path = "keepAwakeWhileAgentsWork";
+    locks.push({ path, segments: [path], value: true });
+  }
+
   for (const lock of locks) {
     const unheld = OVERRIDDEN_BY.find(
       ([overridden, by]) =>

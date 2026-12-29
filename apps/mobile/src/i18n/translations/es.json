@@ -1811,6 +1811,8 @@
   "053874d81eaeaa89": "Límites de uso",
   "0b9bf3c26e587da8": "Reanudar tras los límites de uso",
   "537b13fd9a0e132a": "Reanuda automáticamente los hilos cuando se restablecen sus límites de uso. Puedes cancelar la reanudación automática en cada hilo.",
+  "afb346d95c3a2481": "Mantener activo hasta que se restablezcan los límites de uso",
+  "d6438e09074e5421": "Mantiene el servidor activo solo mientras un hilo espera para reanudarse automáticamente. También activa «Mantener activo mientras trabajan los agentes».",
   "f969738f6417c716": "Posponer hasta que se restablezcan los límites",
   "a2311e0445c5d648": "Pospone los hilos hasta que se restablezcan sus límites de uso. Activa la reanudación automática para que el agente continúe tras el restablecimiento.",
   "c3f360650bc87130": "Resolver automáticamente",

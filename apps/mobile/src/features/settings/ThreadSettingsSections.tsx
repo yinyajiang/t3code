@@ -173,6 +173,7 @@ export function AutoSettleSettingsRows(props: {
   const writeToAll = (
     patch: Partial<AutoSettleSettings> & {
       autoResumeLimitedThreads?: boolean;
+      keepAwakeWhileWaitingForUsage?: boolean;
       snoozeLimitedThreads?: boolean;
     },
   ) => props.write(patch);
@@ -207,6 +208,14 @@ export function AutoSettleSettingsRows(props: {
             value={uniformMobileSetting(displayTargets, "autoResumeLimitedThreads")}
             disabled={disabledFor("autoResumeLimitedThreads")}
             onValueChange={(value) => writeToAll({ autoResumeLimitedThreads: value })}
+          />
+          <SettingsSwitchRow
+            icon="clock"
+            label={gt`Keep awake while waiting for usage limits to reset`}
+            subtitle={gt`Keeps the server awake only while a thread is waiting to resume automatically. Also enables “Keep awake while agents work”.`}
+            value={uniformMobileSetting(displayTargets, "keepAwakeWhileWaitingForUsage")}
+            disabled={disabledFor("keepAwakeWhileWaitingForUsage")}
+            onValueChange={(value) => writeToAll({ keepAwakeWhileWaitingForUsage: value })}
           />
           <SettingsSwitchRow
             icon="clock"

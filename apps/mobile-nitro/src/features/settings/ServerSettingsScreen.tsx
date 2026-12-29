@@ -870,6 +870,15 @@ export function ServerSettingsScreen() {
                   ),
                 )}
                 {toggle(
+                  "keepAwakeWhileWaitingForUsage",
+                  m(msg("Keep awake while waiting for usage limits to reset")),
+                  m(
+                    msg(
+                      "Keeps the server awake only while a thread is waiting to resume automatically. Also enables “Keep awake while agents work”.",
+                    ),
+                  ),
+                )}
+                {toggle(
                   "snoozeLimitedThreads",
                   m(msg("Snooze until limits reset")),
                   m(

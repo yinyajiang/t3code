@@ -570,6 +570,11 @@ export function applyServerSettingsPatch(
   const next = deepMerge(current, patchForMerge);
   const nextWithReplacementsBase = {
     ...next,
+    ...(patch.keepAwakeWhileWaitingForUsage === true
+      ? { keepAwakeWhileAgentsWork: true }
+      : patch.keepAwakeWhileAgentsWork === false
+        ? { keepAwakeWhileWaitingForUsage: false }
+        : {}),
     disabledAgentMcpServers: setAgentMcpServerOff
       ? setMembership(
           next.disabledAgentMcpServers,

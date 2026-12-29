@@ -1811,6 +1811,8 @@
   "053874d81eaeaa89": "Användningsgränser",
   "0b9bf3c26e587da8": "Återuppta efter användningsgränser",
   "537b13fd9a0e132a": "Återuppta trådar automatiskt när deras användningsgränser återställs. Du kan avbryta automatisk återupptagning i varje tråd.",
+  "afb346d95c3a2481": "Håll vaken tills användningsgränserna återställs",
+  "d6438e09074e5421": "Håller bara servern vaken medan en tråd väntar på att återupptas automatiskt. Aktiverar även ”Håll vaken medan agenter arbetar”.",
   "f969738f6417c716": "Snooza tills gränserna återställs",
   "a2311e0445c5d648": "Snooza trådar tills deras användningsgränser återställs. Aktivera automatisk återupptagning för att fortsätta agenten efter återställningen.",
   "c3f360650bc87130": "Markera som klar automatiskt",

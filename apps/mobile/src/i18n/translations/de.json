@@ -1839,6 +1839,8 @@
   "053874d81eaeaa89": "Nutzungslimits",
   "0b9bf3c26e587da8": "Nach Nutzungslimits fortsetzen",
   "537b13fd9a0e132a": "Threads automatisch fortsetzen, wenn ihre Nutzungslimits zurückgesetzt werden. Du kannst das automatische Fortsetzen in jedem Thread abbrechen.",
+  "afb346d95c3a2481": "Bis zum Zurücksetzen des Nutzungslimits wach halten",
+  "d6438e09074e5421": "Hält den Server nur wach, wenn ein Thread auf die automatische Fortsetzung wartet. Aktiviert auch „Wach halten, während Agenten arbeiten“.",
   "f969738f6417c716": "Bis zum Zurücksetzen der Limits zurückstellen",
   "a2311e0445c5d648": "Threads zurückstellen, bis ihre Nutzungslimits zurückgesetzt werden. Aktiviere automatisches Fortsetzen, damit der Agent nach dem Zurücksetzen weiterarbeitet.",
   "c3f360650bc87130": "Automatisch erledigen",
