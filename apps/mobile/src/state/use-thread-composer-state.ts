@@ -1,3 +1,9 @@
+import {
+  withPendingReview,
+  reviewForSend,
+  clearReview,
+  restoreReview,
+} from "@t3tools/client-runtime/agent-review";
 import { useComposerAttachmentActions } from "./use-composer-attachment-actions";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import * as Effect from "effect/Effect";
@@ -978,6 +984,11 @@ export function useThreadComposerState(input: {
         : followUpAction;
 
     // A redirect belongs to the approval it answers; the armed session waits for the next message.
+    const reviewArm =
+      beforeDispatch === undefined &&
+      selectedEnvironmentRuntime?.serverConfig?.environment.capabilities.reviewCommands
+        ? reviewForSend(appAtomRegistry, threadKey, text, attachments)
+        : null;
     const freshContext = beforeDispatch === undefined && isFreshSessionPending(threadKey);
     const metadata = makeQueuedMessageMetadata();
     // A fresh session drops the context a compaction would summarize. Only a send the notice
@@ -999,7 +1010,7 @@ export function useThreadComposerState(input: {
       commandId: CommandId.make(metadata.commandId),
       text,
       attachments,
-      context: draft.context,
+      context: withPendingReview(draft.context, reviewArm),
       modelSelection,
       runtimeMode: draft.runtimeMode ?? thread.runtimeMode,
       interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
@@ -1012,6 +1023,7 @@ export function useThreadComposerState(input: {
       createdAt: metadata.createdAt,
     });
     clearComposerDraftContent(threadKey, { deferAttachmentCleanup: true });
+    if (reviewArm) clearReview(appAtomRegistry, threadKey, reviewArm);
     if (freshContext) setFreshSessionPending(threadKey, false);
     enqueuePromise.then(
       () => {
@@ -1031,6 +1043,7 @@ export function useThreadComposerState(input: {
           attachments: [],
         });
         appendComposerDraftAttachments(threadKey, attachments, { restore: true });
+        if (reviewArm) restoreReview(appAtomRegistry, threadKey, reviewArm.mode);
         if (freshContext) setFreshSessionPending(threadKey, true);
         setThreadComposerError(
           threadKey,

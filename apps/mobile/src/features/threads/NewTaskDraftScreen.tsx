@@ -1,3 +1,8 @@
+import {
+  withPendingReview,
+  reviewForSend,
+  clearReview,
+} from "@t3tools/client-runtime/agent-review";
 import { createWorktreeWhileTyping } from "@t3tools/client-runtime/state/vcs";
 import { T, useGT, useMessages, Var } from "gt-react-native";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
@@ -759,7 +764,14 @@ export function NewTaskDraftScreen(props: {
     }
     // Persist locally before clearing or leaving the draft; server setup runs on the thread.
     flow.setSubmitting(true);
-    const queued = await settlePromise(() => enqueueThreadOutboxMessage(message));
+    const reviewArm =
+      selectedEnvironmentServerConfig?.environment.capabilities.reviewCommands === true
+        ? reviewForSend(appAtomRegistry, draftKey, message.text, message.attachments)
+        : null;
+    const context = withPendingReview(message.context, reviewArm);
+    const queued = await settlePromise(() =>
+      enqueueThreadOutboxMessage({ ...message, ...(context ? { context } : {}) }),
+    );
     flow.setSubmitting(false);
     if (AsyncResult.isFailure(queued)) {
       const error = squashAtomCommandFailure(queued);
@@ -769,6 +781,7 @@ export function NewTaskDraftScreen(props: {
       );
       return null;
     }
+    if (reviewArm) clearReview(appAtomRegistry, draftKey, reviewArm);
     promptInputRef.current?.blur();
     navigation.dispatch(
       CommonActions.setParams(

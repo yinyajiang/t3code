@@ -88,6 +88,7 @@ describe("resolveProjectSettings", () => {
     const settings = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
       sourceControlWriterModelSelection: envSelection,
       reviewGuideModelSelection: envSelection,
+      agentReviewModelSelection: disabledSelection,
       providerInstances: {
         [ProviderInstanceId.make("claudeAgent")]: {
           driver: ProviderDriverKind.make("claudeAgent"),
@@ -108,6 +109,11 @@ describe("resolveProjectSettings", () => {
     expect(resolved.settings.sourceControlWriterModelSelection).toEqual(envSelection);
     expect(resolved.sources.sourceControlWriterModelSelection).toBe("environment");
     expect(resolved.settings.reviewGuideModelSelection).toEqual(envSelection);
+    expect(resolved.settings.agentReviewModelSelection).toBeNull();
+    expect(
+      resolveProjectSettings(settings, otherProjectId).settings.agentReviewModelSelection,
+    ).toBeNull();
+    expect(resolveProjectSettings(settings, null).settings.agentReviewModelSelection).toBeNull();
     expect(resolved.sources.reviewGuideModelSelection).toBe("environment");
   });
 
@@ -136,6 +142,28 @@ describe("resolveProjectSettings", () => {
     },
   );
 
+  it("overrides the reviewer per project and skips disabled providers", () => {
+    const codex = ProviderInstanceId.make("codex");
+    const reviewer = createModelSelection(codex, "gpt-5");
+    const override = createModelSelection(codex, "gpt-5.5");
+    const settings = {
+      ...DEFAULT_SERVER_SETTINGS,
+      agentReviewModelSelection: reviewer,
+      projectSettingsOverrides: {
+        [otherProjectId]: { agentReviewModelSelection: override },
+        [projectId]: { providerInstances: { [codex]: { enabled: false } } },
+      },
+    };
+    expect(
+      resolveProjectSettings(settings, projectId).settings.agentReviewModelSelection,
+    ).toBeNull();
+    expect(
+      resolveProjectSettings(settings, otherProjectId).settings.agentReviewModelSelection,
+    ).toEqual(override);
+    expect(resolveProjectSettings(settings, null).settings.agentReviewModelSelection).toEqual(
+      reviewer,
+    );
+  });
   it("moves text generation off an instance the project turned off", () => {
     const codex = ProviderInstanceId.make("codex");
     const settings = {

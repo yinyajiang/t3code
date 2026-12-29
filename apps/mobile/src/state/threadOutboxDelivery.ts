@@ -1,3 +1,4 @@
+import { restoreReview } from "@t3tools/client-runtime/agent-review";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { trimMessageText } from "@t3tools/shared/model";
 import { changeRequestTermKind } from "../lib/changeRequestTerm";
@@ -465,6 +466,7 @@ export const recoverEditedCreationAfterDelivery = Effect.fn("ThreadOutbox.recove
       ),
     );
     if (!removed) return yield* retryDelivery;
+    restoreReview(appAtomRegistry, draftKey, kept.context?.review);
   },
 );
 
@@ -588,6 +590,7 @@ export const restoreRejectedQueuedMessage = Effect.fn("ThreadOutbox.restoreRejec
       if (!removed) return yield* withdraw(restoredDraft);
       // After queue removal, the draft owns content and must never roll back.
       rollback = null;
+      restoreReview(appAtomRegistry, draftKey, queuedMessage.context?.review);
       if (queuedMessage.creation) {
         clearThreadComposerError(threadKey, queuedMessage.messageId);
         recordPendingThreadCreationOutcome({

@@ -1,3 +1,12 @@
+import { ClipboardCheckIcon } from "lucide-react";
+import {
+  pendingReviewAtom,
+  clearReview,
+  reviewDescription,
+  chooseReviewer,
+  cancelReview,
+  type OnReview,
+} from "@t3tools/client-runtime/agent-review";
 import {
   composerRequiresModifier,
   composerShortcutEmpty,
@@ -3158,6 +3167,19 @@ export default function ChatView(props: ChatViewProps) {
   // While a question, approval or queued edit owns the composer, its text belongs to that, not the next send.
   const canRunThreadCommand =
     activePendingApproval === null && pendingUserInputs.length === 0 && !queuedRunEdit.isEditing;
+  const reviewAvailable =
+    canOperateThread &&
+    canRunThreadCommand &&
+    serverConfig?.environment.capabilities.reviewCommands === true;
+  const pendingReview = useAtomValue(pendingReviewAtom(routeThreadKey));
+  const armReview: OnReview = useStableCallback((mode) => {
+    if (mode !== "off" && !activeProjectSettings.settings.agentReviewModelSelection) {
+      toastManager.add({ type: "error", title: messages(chooseReviewer) });
+      return;
+    }
+    appAtomRegistry.set(pendingReviewAtom(routeThreadKey), { mode });
+  });
+  const onReview = reviewAvailable ? armReview : undefined;
   const freshSessionCommandAvailable = freshSessionAvailable && canRunThreadCommand;
   const composerDraftTargetKey = composerTargetKey(composerDraftTarget);
   const composerSendHeld = useComposerSendHeld(composerDraftTargetKey);
@@ -3281,10 +3303,19 @@ export default function ChatView(props: ChatViewProps) {
     const usageLimitsItems = usageLimitsBanner === null ? [] : [usageLimitsBanner];
     const projectCloneItems = projectCloneBannerItem === null ? [] : [projectCloneBannerItem];
     // An approval's feedback goes to that approval; the armed session waits for the next message.
-    const freshSessionItems =
+    const pendingCommandItems =
       freshSessionPending && activePendingApproval === null
         ? [freshSessionBannerItem(() => disarmFreshSession(routeThreadKey), messages)]
         : [];
+    if (reviewAvailable && pendingReview)
+      pendingCommandItems.push({
+        id: "review",
+        variant: "info",
+        icon: <ClipboardCheckIcon />,
+        title: messages(reviewDescription(pendingReview)),
+        dismissLabel: messages(cancelReview),
+        onDismiss: () => clearReview(appAtomRegistry, routeThreadKey, pendingReview),
+      });
     const heldSendItems = composerSendHeld
       ? [
           heldComposerSendBannerItem(
@@ -3301,7 +3332,7 @@ export default function ChatView(props: ChatViewProps) {
         ...extensionStatusItems,
         ...usageLimitsItems,
         ...projectCloneItems,
-        ...freshSessionItems,
+        ...pendingCommandItems,
         ...heldSendItems,
         ...systemComposerBannerItems,
         ...handoffItems,
@@ -3314,7 +3345,7 @@ export default function ChatView(props: ChatViewProps) {
       ...extensionStatusItems,
       ...usageLimitsItems,
       ...projectCloneItems,
-      ...freshSessionItems,
+      ...pendingCommandItems,
       ...heldSendItems,
       ...systemComposerBannerItems,
       ...handoffItems,
@@ -3716,6 +3747,7 @@ export default function ChatView(props: ChatViewProps) {
     panelAnimationsActive,
     panelAnimationDurationMs,
     keepFullHistory,
+    onReview,
     freshSessionAvailable: freshSessionCommandAvailable,
     onForkLatest,
     resumeCompactionTokens,
@@ -4627,6 +4659,7 @@ export default function ChatView(props: ChatViewProps) {
                                 sideChatAvailable={sideChat.available}
                                 sideChatDisabledReason={sideChatDisabledReason}
                                 onForkLatest={onForkLatest}
+                                onReview={onReview}
                                 onFreshSession={
                                   freshSessionCommandAvailable ? armFreshSessionStable : undefined
                                 }

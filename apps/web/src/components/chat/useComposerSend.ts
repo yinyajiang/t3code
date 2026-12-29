@@ -1,3 +1,11 @@
+import {
+  type OnReview,
+  parseReview,
+  reviewForSend,
+  restoreReview,
+  withPendingReview,
+  clearReview,
+} from "@t3tools/client-runtime/agent-review";
 import * as Equal from "effect/Equal";
 import { type M, useMessages, msg } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
@@ -282,6 +290,7 @@ interface ComposerSendInput {
   readonly panelAnimationsActive: boolean;
   readonly panelAnimationDurationMs: number;
   readonly keepFullHistory: boolean;
+  readonly onReview?: OnReview | undefined;
   /** `/clear` can arm a fresh session on this thread. */
   readonly freshSessionAvailable: boolean;
   readonly onForkLatest: ForkLatest | undefined;
@@ -384,6 +393,7 @@ export function useComposerSend(input: ComposerSendInput) {
     panelAnimationsActive,
     panelAnimationDurationMs,
     keepFullHistory,
+    onReview,
     freshSessionAvailable,
     onForkLatest,
     resumeCompactionTokens,
@@ -1035,8 +1045,12 @@ export function useComposerSend(input: ComposerSendInput) {
       composerThreadContexts.length === 0 &&
       composerEnvironmentContexts.length === 0 &&
       replyTo === null;
-    if (freshSessionAvailable && composerHoldsOnlyText && isClearComposerCommand(trimmed)) {
-      armFreshSession(routeThreadKey);
+    const reviewCommand = composerHoldsOnlyText && onReview && parseReview(trimmed);
+    const clearCommand =
+      composerHoldsOnlyText && freshSessionAvailable && isClearComposerCommand(trimmed);
+    if (reviewCommand || clearCommand) {
+      if (reviewCommand) onReview(reviewCommand.mode);
+      else armFreshSession(routeThreadKey);
       clearComposerDraftContent(composerDraftTarget);
       writeToEditor("");
       return;
@@ -1093,6 +1107,9 @@ export function useComposerSend(input: ComposerSendInput) {
       environmentContexts: composerEnvironmentContextsSnapshot,
       messageText: messageTextForSend,
     } = sendSnapshot;
+    const reviewArm = onReview
+      ? reviewForSend(appAtomRegistry, routeThreadKey, trimmed, composerAttachmentsSnapshot)
+      : null;
     let projectIsGitRepo = knownIsGitRepo;
     if (
       knownIsGitRepo === undefined &&
@@ -1212,18 +1229,21 @@ export function useComposerSend(input: ComposerSendInput) {
     // row, the upload id (or local id on the data-URL path) on the wire; the server
     // rebinds them to the persisted id.
     const buildOutgoingMessageContext = (attachmentIds: ReadonlyArray<string>) =>
-      buildMessageContext({
-        terminalContexts: composerTerminalContextsSnapshot,
-        reviewComments: composerReviewCommentsSnapshot,
-        previewAnnotations: composerPreviewAnnotationsSnapshot,
-        threadContexts: composerThreadContextsSnapshot,
-        environmentContexts: composerEnvironmentContextsSnapshot,
-        replyTo,
-        attachments: composerAttachmentsSnapshot.map((attachment, index) => ({
-          attachment,
-          attachmentId: attachmentIds[index] ?? attachment.id,
-        })),
-      });
+      withPendingReview(
+        buildMessageContext({
+          terminalContexts: composerTerminalContextsSnapshot,
+          reviewComments: composerReviewCommentsSnapshot,
+          previewAnnotations: composerPreviewAnnotationsSnapshot,
+          threadContexts: composerThreadContextsSnapshot,
+          environmentContexts: composerEnvironmentContextsSnapshot,
+          replyTo,
+          attachments: composerAttachmentsSnapshot.map((attachment, index) => ({
+            attachment,
+            attachmentId: attachmentIds[index] ?? attachment.id,
+          })),
+        }),
+        reviewArm,
+      );
     const outgoingMessageContext = buildOutgoingMessageContext(
       composerAttachmentsSnapshot.map((attachment) => attachment.id),
     );
@@ -1534,7 +1554,8 @@ export function useComposerSend(input: ComposerSendInput) {
       draftTarget: composerDraftTarget,
     });
     if (multipleModelSelections !== null) {
-      await sendToMultipleModels({
+      if (reviewArm) clearReview(appAtomRegistry, routeThreadKey, reviewArm);
+      const sent = await sendToMultipleModels({
         threadId: threadIdForSend,
         project: activeProject,
         branch: activeThreadBranch!,
@@ -1549,6 +1570,8 @@ export function useComposerSend(input: ComposerSendInput) {
         isCurrentSend: () => composerSendGenerationRef.current === sendGeneration,
         draftChangedDuringPreparation,
       });
+      if (!sent && reviewArm && composerSendGenerationRef.current === sendGeneration)
+        restoreReview(appAtomRegistry, routeThreadKey, reviewArm.mode);
       return;
     }
     const optimisticAttachments = optimisticMessageAttachments(composerAttachmentsSnapshot);
@@ -1807,6 +1830,7 @@ export function useComposerSend(input: ComposerSendInput) {
         }
         // Like the fresh-session arm, a toggle made during this send belongs to the next message.
         if (keepFullHistory) setKeepFullHistory(routeThreadKey, false);
+        if (reviewArm) clearReview(appAtomRegistry, routeThreadKey, reviewArm);
         if (freshArm !== undefined) disarmFreshSession(routeThreadKey, freshArm);
         clearUsageLimitsFor(routeThreadKey);
         if (turnUsesAttachmentUploads) {

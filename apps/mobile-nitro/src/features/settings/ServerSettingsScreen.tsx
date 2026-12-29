@@ -1,3 +1,14 @@
+import { environmentServerConfigsAtom } from "../../state/threadList.ts";
+import {
+  reviewerForTargets,
+  reviewerModelMenu,
+  reviewerOptionMenus,
+  commonReviewModels,
+  noReviewerConfigs,
+} from "@t3tools/client-runtime/agent-review";
+import { useAtomValue } from "@effect/atom-react";
+import { MenuOverlay } from "../../ui/MenuButton.tsx";
+import { buildModelOptions, findModelOption } from "../modelPicker/modelOptions.ts";
 import { useEnvironmentSymbol } from "../../state/environmentSymbol.ts";
 import {
   T3_TOOLS_TITLE,
@@ -73,6 +84,8 @@ export const SERVER_SETTINGS_TITLES: Record<ServerSettingsPage, string | Msg> = 
 
 const PAGE_PROJECT_KEYS: Record<ServerSettingsPage, readonly ProjectScopedServerSettingKey[]> = {
   threads: [
+    "agentReviewModelSelection",
+    "agentReviewInstructions",
     "defaultThreadEnvMode",
     "defaultRuntimeMode",
     "responseStreamingMode",
@@ -439,6 +452,43 @@ function BranchNamingSettings(props: {
   );
 }
 
+function ReviewField({
+  title,
+  value,
+  disabled,
+  save,
+}: {
+  title: string;
+  value: string | null;
+  disabled: boolean;
+  save: (value: string) => void;
+}) {
+  const [draft, setDraft] = useState(value ?? "");
+  const m = useMessages();
+  return (
+    <View layout={{ gap: 6, padding: 14 }}>
+      <Text fontSize={14}>{title}</Text>
+      <TextInput
+        defaultValue={value ?? ""}
+        placeholder={
+          value === null ? m(msg("Mixed. Enter instructions for all selected targets.")) : title
+        }
+        multiline
+        layout={{ minHeight: 72 }}
+        onBeforeTextChange={(e) => (disabled ? e.text : e.proposedText)}
+        onTextChanged={(change) => setDraft(change.text)}
+      />
+      {draft.trim() !== value ? (
+        <Button
+          label={m(msg("Save instructions"))}
+          tone="secondary"
+          disabled={disabled}
+          onPress={() => save(draft.trim())}
+        />
+      ) : null}
+    </View>
+  );
+}
 export function ServerSettingsScreen() {
   const { page } = useRoute().params as SettingsRoutes["ServerSettings"];
   const navigation = useNavigation<StackNavigationProp<SettingsRoutes>>();
@@ -468,6 +518,13 @@ export function ServerSettingsScreen() {
 
   const displayTargets = pendingWrites > 0 && pendingTargets !== null ? pendingTargets : targets;
   const reference = displayTargets[0] ?? null;
+  const showReviewer =
+    page === "threads" &&
+    displayTargets.length > 0 &&
+    displayTargets.every((t) => t.environment.serverConfig.environment.capabilities.reviewCommands);
+  const reviewerConfigs = useAtomValue(
+    showReviewer ? environmentServerConfigsAtom : noReviewerConfigs,
+  );
   const canWrite =
     targets.length > 0 &&
     targets.every((target) =>
@@ -665,6 +722,23 @@ export function ServerSettingsScreen() {
   };
 
   const firstTarget = selectedTargets[0] ?? null;
+  const { mixedReviewer, reviewer } = reviewerForTargets(displayTargets);
+  const reviewers = showReviewer
+    ? commonReviewModels(
+        displayTargets.map((t) =>
+          buildModelOptions(
+            reviewerConfigs.get(t.environment.environmentId) ?? null,
+            reviewer,
+            t.projectId,
+          ),
+        ),
+      )
+    : [];
+  const reviewerCaps = findModelOption(
+    reviewerConfigs.get(reference.environment.environmentId) ?? null,
+    reviewers,
+    reviewer,
+  )?.capabilities;
   const afterDays = autoSettleRef?.settings.sidebarAutoSettleAfterDays ?? null;
 
   return (
@@ -732,6 +806,51 @@ export function ServerSettingsScreen() {
                 )}
               </GroupedSection>
             )}
+            {showReviewer ? (
+              <GroupedSection
+                title={m(msg("Agent Review"))}
+                {...footerOf(managed("agentReviewModelSelection", "agentReviewInstructions"))}
+              >
+                {[
+                  reviewerModelMenu(reviewers, reviewer, {
+                    title: m(msg("Reviewer model")),
+                    value: mixedReviewer
+                      ? m(msg("Mixed"))
+                      : (reviewer?.model ?? m(msg("Choose reviewer"))),
+                    reset: reviewer || mixedReviewer ? m(msg("Reset")) : null,
+                  }),
+                  ...reviewerOptionMenus(reviewer, reviewerCaps, {
+                    on: m(msg("On")),
+                    off: m(msg("Off")),
+                  }),
+                ].map((menu) => (
+                  <View key={menu.id} layout={{ padding: 14 }}>
+                    <Text fontSize={15}>
+                      {menu.title}
+                      {menu.value ? " · " + menu.value : ""}
+                    </Text>
+                    {!disabledFor("agentReviewModelSelection") ? (
+                      <MenuOverlay
+                        accessibilityTitle={menu.title}
+                        items={menu.items}
+                        onSelect={(id) => {
+                          const selection = menu.select(id);
+                          if (selection !== undefined)
+                            write({ agentReviewModelSelection: selection });
+                        }}
+                      />
+                    ) : null}
+                  </View>
+                ))}
+                <ReviewField
+                  key={JSON.stringify([targetsKey, uniform("agentReviewInstructions")])}
+                  title={m(msg("Additional review instructions"))}
+                  disabled={disabledFor("agentReviewInstructions")}
+                  value={uniform("agentReviewInstructions")}
+                  save={(value) => write({ agentReviewInstructions: value })}
+                />
+              </GroupedSection>
+            ) : null}
             <GroupedSection title={m(msg("Preview browser"))}>
               {toggle(
                 "enableAgentBrowserAccess",

@@ -1,3 +1,4 @@
+import { parseReview, reviewCommands, type OnReview } from "@t3tools/client-runtime/agent-review";
 import { threadPullRequestKeyOf } from "@t3tools/client-runtime/thread-pull-requests";
 import {
   composerSearchQuery,
@@ -153,6 +154,7 @@ export function buildComposerSlashCommandItems(
     readonly hasThread: boolean;
     readonly hasCompactableConversation?: boolean;
     readonly offersUsageLimits?: boolean;
+    readonly offersReview?: boolean;
     /** T3's `/clear` replaces the provider's, which would clear a session T3 still treats as live. */
     readonly offersFreshSession?: boolean;
     readonly offersFork?: boolean;
@@ -222,6 +224,17 @@ export function buildComposerSlashCommandItems(
       description: resolve(msg("Fork from the last response")),
     });
   }
+  if (input.offersReview)
+    for (const { command, description } of reviewCommands) {
+      if (command.includes(query))
+        items.push({
+          id: "cmd:" + command,
+          type: "slash-command",
+          command,
+          label: "/" + command,
+          description: resolve(description),
+        });
+    }
   if (input.offersFreshSession && "clear".includes(query)) {
     items.push({
       id: "cmd:clear",
@@ -347,6 +360,7 @@ export function useComposerCommandMenu({
   onOpenWrapped,
   modelOptions,
   modelProviders,
+  onReview,
   onFreshSession,
   onForkLatest,
   offersSideChat = false,
@@ -378,6 +392,7 @@ export function useComposerCommandMenu({
   readonly onOpenWrapped?: () => void;
   readonly modelOptions?: ReadonlyArray<ModelOption>;
   readonly modelProviders?: ReadonlyArray<ServerProvider>;
+  readonly onReview?: OnReview | undefined;
   /** Arms a fresh session for the next message; absent where `/clear` is unavailable. */
   readonly onFreshSession?: () => void;
   readonly onForkLatest?: ForkLatest | undefined;
@@ -527,6 +542,7 @@ export function useComposerCommandMenu({
           hasCompactableConversation,
           offersUsageLimits,
           offersFork: onForkLatest !== undefined,
+          offersReview: !!onReview,
           offersFreshSession: onFreshSession !== undefined,
           offersSideChat,
           offersSecret: onAddSecret !== undefined,
@@ -957,6 +973,13 @@ export function useComposerCommandMenu({
         );
       });
       return;
+    }
+    if (item.type === "slash-command" && onReview) {
+      const review = parseReview("/" + item.command);
+      if (review) {
+        if (clearTrigger()) onReview(review.mode);
+        return;
+      }
     }
     if (item.type === "slash-command" && item.command === "clear" && onFreshSession) {
       clearTrigger();

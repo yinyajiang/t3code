@@ -1,3 +1,14 @@
+import {
+  reviewerForTargets,
+  reviewerModelMenu,
+  reviewerOptionMenus,
+  commonReviewModels,
+  noReviewerConfigs,
+} from "@t3tools/client-runtime/agent-review";
+import { useAtomValue } from "@effect/atom-react";
+import { environmentServerConfigsAtom } from "../../state/server";
+import { Menu } from "../../components/ui/Menu";
+import { buildModelOptions, findSelectedModel } from "../../lib/modelOptions";
 import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
 import { ENVIRONMENT_MACHINE_SYMBOLS } from "../../components/EnvironmentMachineSymbol";
 import { msg, T, useGT, useMessages, Var, type Msg } from "gt-react-native";
@@ -18,10 +29,10 @@ import {
 } from "@t3tools/contracts/settings";
 import { readEnvironmentScope, useEnvironmentsWithScope } from "../../state/session";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
-import { AppText as Text } from "../../components/ui/AppText";
+import { AppText as Text, AppTextInput } from "../../components/ui/AppText";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { serverEnvironment } from "../../state/server";
-import { useRef, useState } from "react";
+import { useRef, useState, useEffect, useEffectEvent } from "react";
 import { Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -71,6 +82,8 @@ const PAGE_TITLES: Record<SettingsPage, string | Msg> = {
 
 const PAGE_PROJECT_KEYS: Record<SettingsPage, readonly ProjectScopedServerSettingKey[]> = {
   threads: [
+    "agentReviewModelSelection",
+    "agentReviewInstructions",
     "defaultThreadEnvMode",
     "defaultRuntimeMode",
     "responseStreamingMode",
@@ -197,6 +210,56 @@ export function SettingsEnvironmentMaintenanceRouteScreen() {
   return <ServerSettingsDetail page="maintenance" />;
 }
 
+function ReviewInstructions({
+  value,
+  disabled,
+  save,
+}: {
+  value: string | null;
+  disabled: boolean;
+  save: (value: string) => void;
+}) {
+  const gt = useGT();
+  const draft = useRef<string | undefined>(undefined);
+  const commit = () => {
+    const next = draft.current?.trim();
+    draft.current = undefined;
+    if (next !== undefined && next !== value) save(next);
+  };
+  const flush = useEffectEvent(commit);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Android Back can close the keyboard without ending editing.
+  useEffect(() => () => flush(), []);
+  return (
+    <>
+      <AppTextInput
+        accessibilityLabel={gt`Additional review instructions`}
+        placeholder={
+          value === null
+            ? gt`Mixed. Enter instructions for all selected targets.`
+            : gt`Additional review instructions`
+        }
+        multiline
+        editable={!disabled}
+        defaultValue={value ?? ""}
+        className="mx-4 my-2 min-h-16 text-sm text-foreground"
+        onChangeText={(text) => {
+          draft.current = text;
+        }}
+        onEndEditing={commit}
+      />
+      {value === null && !disabled ? (
+        <Pressable
+          onPress={() => {
+            draft.current = undefined;
+            save("");
+          }}
+        >
+          <Text className="px-4 py-2 text-sm text-foreground">{gt`Reset`}</Text>
+        </Pressable>
+      ) : null}
+    </>
+  );
+}
 function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
   const gt = useGT();
   const m = useMessages();
@@ -234,6 +297,40 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
   const isMixed = (key: keyof ServerSettings) =>
     reference === null ||
     displayTargets.some((entry) => entry.settings[key] !== reference.settings[key]);
+  const showReviewer =
+    props.page === "threads" &&
+    displayTargets.length > 0 &&
+    displayTargets.every((t) => t.environment.serverConfig.environment.capabilities.reviewCommands);
+  const reviewerConfigs = useAtomValue(
+    showReviewer ? environmentServerConfigsAtom : noReviewerConfigs,
+  );
+  const { mixedReviewer, reviewer } = reviewerForTargets(displayTargets);
+  const reviewers = showReviewer
+    ? commonReviewModels(
+        displayTargets.map((t) =>
+          buildModelOptions(
+            reviewerConfigs.get(t.environment.environmentId) ?? null,
+            null,
+            undefined,
+            t.projectId,
+          ).filter((o) => !o.isUnavailable && !o.isRetired),
+        ),
+      )
+    : [];
+  const reviewerModel =
+    reviewer && reference
+      ? findSelectedModel(
+          reviewerConfigs
+            .get(reference.environment.environmentId)
+            ?.providers.find((provider) => provider.instanceId === reviewer.instanceId),
+          reviewer.model,
+        )
+      : null;
+  const reviewerCaps = reviewers.find(
+    (o) =>
+      o.selection.instanceId === reviewer?.instanceId &&
+      o.slug === (reviewerModel?.slug ?? reviewer?.model),
+  )?.capabilities;
   const writeSettings = useSettingsWriter();
   const [approvalsOpen, setApprovalsOpen] = useState(false);
   const rememberedApprovals =
@@ -429,6 +526,57 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                     />
                   </SettingsSection>
                 )}
+                {showReviewer ? (
+                  <SettingsSection title={gt`Agent Review`}>
+                    {[
+                      reviewerModelMenu(reviewers, reviewer, {
+                        title: gt`Reviewer model`,
+                        value: mixedReviewer ? gt`Mixed` : (reviewer?.model ?? gt`Choose reviewer`),
+                        reset: reviewer || mixedReviewer ? gt`Reset` : null,
+                      }),
+                      ...reviewerOptionMenus(reviewer, reviewerCaps, { on: gt`On`, off: gt`Off` }),
+                    ].map((menu) => {
+                      const label = (
+                        <Text key={menu.id} className="px-4 py-3 text-sm text-foreground">
+                          {menu.title}
+                          {menu.value ? " · " + menu.value : ""}
+                        </Text>
+                      );
+                      return disabledFor("agentReviewModelSelection") ? (
+                        label
+                      ) : (
+                        <Menu
+                          key={menu.id}
+                          accessibilityLabel={menu.title}
+                          actions={menu.items.map(({ id, title, subtitle, on }) => ({
+                            id,
+                            title,
+                            subtitle,
+                            state: on ? "on" : "off",
+                          }))}
+                          onPressAction={({ nativeEvent }) => {
+                            const selection = menu.select(nativeEvent.event);
+                            if (selection !== undefined)
+                              write({ agentReviewModelSelection: selection });
+                          }}
+                        >
+                          {label}
+                        </Menu>
+                      );
+                    })}
+                    <ReviewInstructions
+                      key={JSON.stringify([targetsKey, uniform("agentReviewInstructions")])}
+                      value={uniform("agentReviewInstructions")}
+                      disabled={disabledFor("agentReviewInstructions")}
+                      save={(value) => write({ agentReviewInstructions: value })}
+                    />
+                    {managed("agentReviewModelSelection", "agentReviewInstructions") ? (
+                      <Text className="px-4 pb-2 text-xs text-foreground-muted">
+                        {managed("agentReviewModelSelection", "agentReviewInstructions")}
+                      </Text>
+                    ) : null}
+                  </SettingsSection>
+                ) : null}
                 <SettingsSection title={gt`Preview browser`}>
                   <SettingsSwitchRow
                     icon="globe"

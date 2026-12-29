@@ -1,3 +1,6 @@
+import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
+import { buildReviewPrompt } from "./reviewPrompt.ts";
 import { graphemeSegmenter } from "@t3tools/shared/graphemes";
 
 import {
@@ -2196,6 +2199,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   const backgroundCompactions = yield* BackgroundCompactions;
   const providerSwitchService = yield* ProviderSwitchServiceV2;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
+  const reviewProviders = Option.getOrUndefined(
+    yield* Effect.serviceOption(ProviderRegistry.ProviderRegistry),
+  );
   const runtimePolicy = yield* RuntimePolicyV2;
   // Dispatch records the checkpoint root. ProviderTurnStartService discovers the live folders after commit.
   const resolveCheckpointCwd = (thread: OrchestrationV2AppThread, modelSelection: ModelSelection) =>
@@ -3985,6 +3991,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           messageId: queuedMessage.id,
           text: queuedMessage.text,
           attachments: queuedMessage.attachments,
+          ...(queuedMessage.reviewPrompt ? { reviewPrompt: queuedMessage.reviewPrompt } : {}),
           ...(queuedMessage.context ? { context: queuedMessage.context } : {}),
           createdBy: queuedMessage.createdBy,
           creationSource: queuedMessage.creationSource,
@@ -8242,6 +8249,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     readonly targetRunId: OrchestrationV2Run["id"];
     readonly messageId: OrchestrationV2ConversationMessage["id"];
     readonly text: string;
+    readonly reviewPrompt?: string | undefined;
     readonly attachments: ReadonlyArray<ChatAttachment>;
     readonly context?:
       | import("@t3tools/contracts/composerContext").OrchestrationMessageContext
@@ -8422,6 +8430,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           role: "user",
           text: input.text,
           attachments: input.attachments,
+          ...(input.reviewPrompt ? { reviewPrompt: input.reviewPrompt } : {}),
           ...(input.context ? { context: input.context } : {}),
           streaming: false,
           createdAt: now,
@@ -8462,6 +8471,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               : "steer",
           text: input.text,
           attachments: input.attachments,
+          ...(input.reviewPrompt ? { reviewPrompt: input.reviewPrompt } : {}),
           ...(input.context ? { context: input.context } : {}),
           ...(messageInput.modelSwitch === undefined
             ? {}
@@ -9187,12 +9197,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           },
     );
     // An answer declined as a steer comes back as a follow-up of its stored message.
-    const askedOn =
-      options?.askingProviderThreadId ??
-      (command.steerFollowUpOfRunId === undefined
+    const followUpMessage =
+      command.steerFollowUpOfRunId === undefined
         ? undefined
-        : projection.messages.find((message) => message.id === command.messageId)
-            ?.askingProviderThreadId);
+        : projection.messages.find((message) => message.id === command.messageId);
+    const askedOn = options?.askingProviderThreadId ?? followUpMessage?.askingProviderThreadId;
     const askingSession = askingScheduledSession(projection, askedOn);
     const askingProviderThreadId = askingSession?.id;
     const launchNotice = isLaunchCompletion(command);
@@ -10020,6 +10029,23 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             outcome: "updated" as const,
             summary: "Resumed thread",
           };
+    const review = command.context?.review;
+    const reviewPrompt = followUpMessage
+      ? followUpMessage.reviewPrompt
+      : review && !isSlashCommand(command)
+        ? buildReviewPrompt(
+            review,
+            resolveProjectSettings(
+              yield* serverSettings.getSettings.pipe(Effect.orDie),
+              projection.thread.projectId,
+            ).settings,
+            reviewProviders && review !== "off" ? yield* reviewProviders.getProviders : [],
+          )
+        : undefined;
+    const messageContext = {
+      ...(reviewPrompt ? { reviewPrompt } : {}),
+      ...(command.context ? { context: command.context } : {}),
+    };
     const dispatchText =
       command.manualContinuationOfRunId !== undefined
         ? ""
@@ -10130,7 +10156,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         targetRunId: dispatchMode.targetRunId,
         messageId: command.messageId,
         text: dispatchText,
-        ...(command.context ? { context: command.context } : {}),
+        ...messageContext,
         attachments: command.attachments,
         createdBy: command.createdBy,
         creationSource: command.creationSource,
@@ -10497,7 +10523,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         nodeId: rootNodeId,
         role: "user",
         text: dispatchText,
-        ...(command.context ? { context: command.context } : {}),
+        ...messageContext,
         attachments: command.attachments,
         streaming: false,
         createdAt: now,
@@ -10628,7 +10654,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             inputIntent: "queued_turn",
             text: dispatchText,
             attachments: command.attachments,
-            ...(command.context ? { context: command.context } : {}),
+            ...messageContext,
           },
         });
       }
@@ -10945,7 +10971,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         nodeId: rootNodeId,
         role: "user",
         text: dispatchText,
-        ...(command.context ? { context: command.context } : {}),
+        ...messageContext,
         attachments: command.attachments,
         streaming: false,
         createdAt: now,
@@ -10981,7 +11007,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         messageId: command.messageId,
         inputIntent: "turn_start",
         text: dispatchText,
-        ...(command.context ? { context: command.context } : {}),
+        ...messageContext,
         attachments: command.attachments,
         ...(freshContext ? { freshContext: true } : {}),
         ...(run.contextHandoffId === null ? modelSwitchSince(projection, modelSelection) : {}),
@@ -11830,7 +11856,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       nodeId: rootNodeId,
       role: "user",
       text: dispatchText,
-      ...(command.context ? { context: command.context } : {}),
+      ...messageContext,
       attachments: command.attachments,
       streaming: false,
       createdAt: now,
@@ -11866,7 +11892,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       messageId: command.messageId,
       inputIntent: "turn_start",
       text: dispatchText,
-      ...(command.context ? { context: command.context } : {}),
+      ...messageContext,
       attachments: command.attachments,
       ...(run.contextHandoffId === null
         ? modelSwitchSince(
@@ -15213,6 +15239,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       messageId: queuedMessage.id,
       text: queuedMessage.text,
       attachments: queuedMessage.attachments,
+      ...(queuedMessage.reviewPrompt ? { reviewPrompt: queuedMessage.reviewPrompt } : {}),
       ...(queuedMessage.context ? { context: queuedMessage.context } : {}),
       createdBy: queuedMessage.createdBy,
       creationSource: queuedMessage.creationSource,
@@ -15553,6 +15580,15 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     }
     const editedAttachments =
       command.attachments === undefined ? {} : { attachments: command.attachments };
+    const editedContext = command.context
+      ? {
+          context: {
+            version: command.context.version,
+            records: command.context.records,
+            ...(queuedMessage.context?.review ? { review: queuedMessage.context.review } : {}),
+          },
+        }
+      : {};
     const { followsThreadSelection: _followsThreadSelection, ...pinnedMessage } = queuedMessage;
     yield* emitEvent({
       type: "message.updated",
@@ -15565,7 +15601,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ...(command.modelSelection === undefined ? queuedMessage : pinnedMessage),
         text,
         ...editedAttachments,
-        ...(command.context ? { context: command.context } : {}),
+        ...editedContext,
         updatedAt: now,
       }),
     });
@@ -15581,7 +15617,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           ...queuedTurnItem,
           text,
           ...editedAttachments,
-          ...(command.context ? { context: command.context } : {}),
+          ...editedContext,
           updatedAt: now,
         }),
       });

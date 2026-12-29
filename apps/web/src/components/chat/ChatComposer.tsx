@@ -1,3 +1,4 @@
+import { parseReview, type OnReview } from "@t3tools/client-runtime/agent-review";
 import { copySnapshot } from "./copySnapshot";
 import { composerRequiresModifier } from "@t3tools/client-runtime/composer-shortcut-context";
 import { voiceMessageDuration } from "@t3tools/shared/speech";
@@ -561,6 +562,7 @@ export interface ChatComposerProps {
   sideChatAvailable?: boolean;
   sideChatDisabledReason?: string | null;
   onForkLatest?: ForkLatest | undefined;
+  onReview?: OnReview | undefined;
   /** Arms a fresh session for the next message; absent where `/clear` is unavailable. */
   onFreshSession?: (() => void) | undefined;
   environmentUnavailable: {
@@ -1600,6 +1602,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     sideChatDisabledReason: props.sideChatDisabledReason ?? null,
     forkAvailable: props.onForkLatest !== undefined,
     secretAvailable: canStorePastedSecrets && !requiresSelections,
+    reviewAvailable: props.onReview !== undefined,
     freshSessionAvailable: props.onFreshSession !== undefined,
     compactSlashCommandAvailable,
     slashCommandAtPromptStart,
@@ -2744,7 +2747,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         }
         return;
       }
-      if (item.command === "clear" || item.command === "fork") {
+      const reviewCommand = parseReview("/" + item.command);
+      if (reviewCommand || item.command === "clear" || item.command === "fork") {
         const clearCommand = () => {
           if (
             !composerMountedRef.current ||
@@ -2766,7 +2770,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           return applied;
         };
         if (item.command === "fork") void props.onForkLatest?.(clearCommand);
-        else if (clearCommand()) props.onFreshSession?.();
+        else if (clearCommand()) {
+          if (reviewCommand) props.onReview?.(reviewCommand.mode);
+          else props.onFreshSession?.();
+        }
         return;
       }
       if (item.command === "side" || item.command === "btw") {
@@ -3576,6 +3583,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       pendingApprovals.length === 0 &&
       incomingPendingUserInputs.length === 0 &&
       !composerDraftHasNonPromptContent(composerDraft),
+    review: props.onReview !== undefined,
     freshSession: props.onFreshSession !== undefined,
   });
   // `/feedback` runs with a pending reply too, which then stays in the bar.

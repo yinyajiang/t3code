@@ -1,3 +1,11 @@
+import {
+  pendingReviewAtom,
+  reviewDescription,
+  parseReview,
+  reviewForSend,
+  withPendingReview,
+  clearReview,
+} from "@t3tools/client-runtime/agent-review";
 import { leadingBoundary } from "@t3tools/client-runtime/composer-editor/inline-context-references";
 import { useAtomValue } from "@effect/atom-react";
 import {
@@ -713,7 +721,13 @@ export const Composer = memo(function Composer(props: {
   const savingEdit = useQueuedRunEditSaving(props.threadRef);
   // Resolved once and shared, so the command menu and its hooks don't each subscribe again.
   const picks = useThreadPicks(props.threadRef);
-  const local = useComposerLocalCommands(props.threadRef, props.run !== undefined, picks);
+  const pendingReview = useAtomValue(pendingReviewAtom(composerKey));
+  const local = useComposerLocalCommands(
+    composerKey,
+    props.threadRef,
+    props.run !== undefined,
+    picks,
+  );
   const { project, cwd } = useComposerWorkspace(props.threadRef, props.run !== undefined, picks);
   // What the draft's `$skill` and `model:` mentions chip as.
   const skillLabels = useMemo(
@@ -1198,6 +1212,7 @@ export const Composer = memo(function Composer(props: {
     usageLimits: local.offersUsageLimits,
     codexFeedback: local.codexFeedback && !redirectsApproval,
     fork: local.handlesFork,
+    review: !!local.onReview,
     freshSession: local.offersFreshSession && !redirectsApproval,
   });
   const presentation = resolveComposerSendPresentation(
@@ -1296,17 +1311,20 @@ export const Composer = memo(function Composer(props: {
         return;
       }
     }
-    if (
-      threadCommand &&
-      local.offersFreshSession &&
-      sending.length === 0 &&
-      records.length === 0 &&
-      isClearComposerCommand(text)
-    ) {
-      setFreshSessionPending(composerKey, true);
+    const onlyText = !sending.length && !records.length;
+    const reviewCommand = onlyText && local.onReview && parseReview(text);
+    const clearCommand =
+      onlyText && threadCommand && local.offersFreshSession && isClearComposerCommand(text);
+    if (reviewCommand || clearCommand) {
+      if (reviewCommand) local.onReview?.(reviewCommand.mode);
+      else setFreshSessionPending(composerKey, true);
       clearDraft();
       return;
     }
+    const reviewArm =
+      local.onReview && !redirectsApproval
+        ? reviewForSend(appAtomRegistry, composerKey, text, sending)
+        : null;
     const feedbackCommand =
       threadCommand && local.codexFeedback && sending.length === 0
         ? parseCodexFeedbackCommand(text)
@@ -1371,15 +1389,18 @@ export const Composer = memo(function Composer(props: {
       // stored draft, so only that clears. Held until it answers, so a running upload finishes.
       clearComposerDraft(draftKey);
       setHandingOff(true);
-      const failure = await props.onSend(text, sending, context).catch((error: unknown) => {
-        // A failed save may follow the chat's queueing, so the text is not restored as a draft.
-        setHandingOff(false);
-        release();
-        setError(error instanceof Error ? error.message : String(error));
-        return undefined;
-      });
+      const failure = await props
+        .onSend(text, sending, withPendingReview(context, reviewArm))
+        .catch((error: unknown) => {
+          // A failed save may follow the chat's queueing, so the text is not restored as a draft.
+          setHandingOff(false);
+          release();
+          setError(error instanceof Error ? error.message : String(error));
+          return undefined;
+        });
       if (failure === undefined) return;
       if (failure === null) {
+        if (reviewArm) clearReview(appAtomRegistry, composerKey, reviewArm);
         release();
         return true;
       }
@@ -1460,11 +1481,15 @@ export const Composer = memo(function Composer(props: {
       followUp === undefined &&
       compaction.compactsOnSend(reviewComments.text, keptFullHistory);
     setSentOverSuggestion(composerKey, props.run?.promptSuggestion?.runId ?? null);
+    const outgoingContext = withPendingReview(
+      mergedRecords.length ? { version: 1, records: mergedRecords } : undefined,
+      reviewArm,
+    );
     const result = await sendMessage({
       ...props.threadRef,
       text: reviewComments.text,
       attachments: references,
-      ...(mergedRecords.length > 0 ? { context: { version: 1, records: mergedRecords } } : {}),
+      ...(outgoingContext ? { context: outgoingContext } : {}),
       ...(approvals.length > 0 ? { followUp: "steer" as const } : followUp ? { followUp } : {}),
       ...(controls ? { canSteer: controls.canSteer } : {}),
       ...(freshContext ? { freshContext: true } : {}),
@@ -1487,6 +1512,7 @@ export const Composer = memo(function Composer(props: {
       setSentOverSuggestion(composerKey, null);
     } else {
       reviewComments.commit();
+      if (reviewArm) clearReview(appAtomRegistry, composerKey, reviewArm);
       if (freshContext) setFreshSessionPending(composerKey, false);
       // A toggle made while this send was in flight belongs to the next message.
       if (keptFullHistory) setKeepFullHistory(composerKey, false);
@@ -1992,6 +2018,13 @@ export const Composer = memo(function Composer(props: {
             {m(msg("Model unavailable. Open model settings."))}
           </Text>
         </Pressable>
+      ) : null}
+      {pendingReview && local.onReview ? (
+        <ComposerNotice
+          icon="checkmark"
+          text={m(reviewDescription(pendingReview))}
+          onDismiss={() => clearReview(appAtomRegistry, composerKey, pendingReview)}
+        />
       ) : null}
       {freshSession && local.offersFreshSession && queuedEdit === null && !redirectsApproval ? (
         <ComposerNotice

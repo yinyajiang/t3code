@@ -1,3 +1,4 @@
+import { type ReviewCommand } from "@t3tools/client-runtime/agent-review";
 import "./composer-markdown-math";
 import type { ClientSettings } from "@t3tools/contracts/settings";
 import type { AssistantCitation } from "@t3tools/contracts/assistantCitations";
@@ -32,6 +33,7 @@ export type ComposerSlashCommand =
   | "secret"
   | "side"
   | "btw"
+  | ReviewCommand
   | "clear"
   | "fork"
   | "wrapped";

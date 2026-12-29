@@ -316,6 +316,7 @@ const NULLABLE_MODEL_SELECTION_KEYS = [
   "defaultModelSelection",
   "fallbackModelSelection",
   "sourceControlWriterModelSelection",
+  "agentReviewModelSelection",
   "reviewGuideModelSelection",
   "speechPostProcessingModelSelection",
 ] as const satisfies ReadonlyArray<keyof ServerSettings>;
@@ -324,6 +325,7 @@ const PROJECT_MODEL_SELECTION_KEYS = [
   "defaultModelSelection",
   "textGenerationModelSelection",
   "sourceControlWriterModelSelection",
+  "agentReviewModelSelection",
   "reviewGuideModelSelection",
 ] as const satisfies ReadonlyArray<keyof ProjectSettingsOverrides>;
 
@@ -1054,6 +1056,7 @@ const ATOMIC_SETTINGS_KEYS: ReadonlySet<string> = new Set([
   "automaticGitFetchInterval",
   "providerHealthRefreshInterval",
   "sourceControlWriterModelSelection",
+  "agentReviewModelSelection",
   "reviewGuideModelSelection",
   "textGenerationModelSelection",
   "fallbackModelSelection",

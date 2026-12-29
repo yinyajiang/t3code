@@ -1199,6 +1199,22 @@ const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
+    id: "agent-review-model",
+    title: msg("Reviewer model"),
+    to: "/settings/threads",
+    searchTerms: [msg("Agent Review")],
+    environmentOnly: true,
+    scope: "project-defaults",
+  },
+  {
+    id: "agent-review-instructions",
+    title: msg("Additional review instructions"),
+    to: "/settings/threads",
+    searchTerms: [msg("Agent Review")],
+    environmentOnly: true,
+    scope: "project-defaults",
+  },
+  {
     id: "prompt-suggestions",
     title: msg("Suggest next prompt"),
     to: "/settings/threads",

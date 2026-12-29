@@ -1,3 +1,4 @@
+import { reviewCommands } from "@t3tools/client-runtime/agent-review";
 import { projectPanelPath } from "@t3tools/client-runtime/project-entry-path";
 import { msg, useGT, useMessages } from "gt-react";
 import {
@@ -83,6 +84,7 @@ export function useComposerMenuItems({
   threadPullRequests,
   sideChatAvailable,
   sideChatDisabledReason,
+  reviewAvailable,
   freshSessionAvailable,
   forkAvailable,
   secretAvailable,
@@ -106,6 +108,7 @@ export function useComposerMenuItems({
   readonly threadPullRequests: ReadonlyArray<ThreadPullRequestLink> | undefined;
   readonly sideChatAvailable: boolean;
   readonly sideChatDisabledReason: string | null;
+  readonly reviewAvailable?: boolean;
   readonly freshSessionAvailable: boolean;
   readonly forkAvailable: boolean;
   readonly secretAvailable: boolean;
@@ -336,6 +339,18 @@ export function useComposerMenuItems({
                 description: messages(FORK_COMMAND_DESCRIPTION),
               },
             ] as const)
+          : []),
+        ...(reviewAvailable
+          ? reviewCommands.map(
+              ({ command, description }) =>
+                ({
+                  id: "slash:" + command,
+                  type: "slash-command",
+                  command,
+                  label: "/" + command,
+                  description: messages(description),
+                }) as const,
+            )
           : []),
         ...(freshSessionAvailable
           ? ([

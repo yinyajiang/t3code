@@ -50,7 +50,10 @@ function lacksModel(
   },
   clientSettings: ClientSettings,
 ): boolean {
-  const textGeneration = key !== "defaultModelSelection" && key !== "fallbackModelSelection";
+  const textGeneration =
+    key !== "agentReviewModelSelection" &&
+    key !== "defaultModelSelection" &&
+    key !== "fallbackModelSelection";
   if (textGeneration) {
     const shownGenerator = textGeneratorForSelection(source.settings, instanceId);
     const generator = textGeneratorForSelection(settings, instanceId);

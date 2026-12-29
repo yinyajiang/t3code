@@ -682,6 +682,42 @@ it("a draft opened with a pull request chip starts with the caret after the chip
   await vi.waitFor(() => expect(editor.element().textContent?.trimEnd().endsWith("/")).toBe(true));
 });
 
+it("review commands replace a cancellable banner and dispatch only with the next message", async () => {
+  const thread = threadWithHistory("review-command", 1);
+  using _environment = installFakeEnvironment([thread], {
+    acceptCommands: true,
+    settings: { agentReviewModelSelection: { instanceId: "codex", model: "gpt-5.5" } },
+  });
+  await using _app = await openApp("/" + ENVIRONMENT_ID + "/" + thread.id);
+  const editor = page.getByTestId("composer-editor");
+  const select = async (command: string) => {
+    await userEvent.click(editor);
+    await insertText(command);
+    await userEvent.click(page.getByText(command, { exact: true }).last());
+  };
+  await select("/review-off");
+  const cancel = page.getByRole("button", { name: "Cancel pending review command" });
+  await expect.element(cancel).toBeVisible();
+  await userEvent.click(cancel);
+  await expect.element(cancel).not.toBeInTheDocument();
+  await select("/review-on");
+  await select("/review-once");
+  await expect
+    .element(
+      page.getByText("Review and fix confirmed issues for the next request only", { exact: true }),
+    )
+    .toBeVisible();
+  const sent = () => dispatchedCommands().filter((command) => command.type === "message.dispatch");
+  expect(sent()).toHaveLength(0);
+  await userEvent.click(editor);
+  await insertText("Implement pagination");
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() =>
+    expect(sent()).toMatchObject([{ text: "Implement pagination", context: { review: "once" } }]),
+  );
+  await expect.element(cancel).not.toBeInTheDocument();
+});
+
 it("a message sends in browsers without Promise.withResolvers, such as Safari before 17.4", async () => {
   const thread = threadWithHistory("send-old-safari", 1);
   using _environment = installFakeEnvironment([thread], { acceptCommands: true });

@@ -1,3 +1,13 @@
+import { Notice } from "../../components/ui/Notice";
+import {
+  parseReview,
+  mobileReviewCommand,
+  pendingReviewAtom,
+  reviewDescription,
+  cancelReview,
+  clearReview,
+  chooseReviewer,
+} from "@t3tools/client-runtime/agent-review";
 import { leadingBoundary } from "@t3tools/client-runtime/composer-editor/inline-context-references";
 import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
@@ -422,6 +432,17 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
       props.serverConfig?.usageLimitSources ?? [],
     );
   const handlesFork = queuedEdit === null && !props.redirectsApproval;
+  const pendingReview = useAtomValue(pendingReviewAtom(composerDraftKey));
+  const onReview =
+    props.canOperateThread && handlesFork
+      ? mobileReviewCommand(
+          appAtomRegistry,
+          composerDraftKey,
+          props.serverConfig,
+          props.selectedThread.projectId,
+          () => Dialog.alert(messages(chooseReviewer)),
+        )
+      : undefined;
   const draftRunsLocally = composerRunsDraftLocally({
     text: draftMessage,
     holdsOnlyText: draftAttachments.length === 0,
@@ -430,6 +451,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     usageLimits: usageLimitsOffered,
     codexFeedback: selectedProviderStatus?.driver === "codex",
     fork: handlesFork && draftContext === undefined,
+    review: !!onReview && draftContext === undefined,
     freshSession: props.onFreshSession !== undefined && draftContext === undefined,
   });
   const sendPresentation = resolveComposerSendPresentation(
@@ -528,6 +550,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     onOpenWrapped: () => (navigation as { navigate: (name: string) => void }).navigate("Wrapped"),
     modelOptions: mentionModelOptions,
     modelProviders: props.serverConfig?.providers,
+    onReview,
     ...(props.onFreshSession === undefined ? {} : { onFreshSession: props.onFreshSession }),
     onForkLatest: props.onForkLatest,
     offersSideChat: props.offersSideChat === true,
@@ -792,6 +815,14 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
       return;
     }
     const draftAtSend = getComposerDraftSnapshot(composerDraftKey);
+    const reviewCommand = parseReview(draftAtSend.text);
+    if (onReview && reviewCommand && !draftAtSend.attachments.length && !draftAtSend.context) {
+      inFlightThreadIdsRef.current.delete(threadKey);
+      if (!stillOnSourcePage()) return;
+      onReview(reviewCommand.mode);
+      onChangeDraftMessage("");
+      return;
+    }
     if (
       handlesFork &&
       draftAtSend.attachments.length === 0 &&
@@ -1008,6 +1039,15 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
         style={{ maxWidth: props.contentMaxWidth }}
       >
         {props.draftControls}
+        {pendingReview && onReview ? (
+          <Notice
+            floating
+            icon="checkmark"
+            message={messages(reviewDescription(pendingReview))}
+            dismissLabel={messages(cancelReview)}
+            onDismiss={() => clearReview(appAtomRegistry, composerDraftKey, pendingReview)}
+          />
+        ) : null}
         {showsCommandMenu || showDictationLevel ? (
           <ComposerPopoverAnchor passthrough={!showsCommandMenu}>
             <Animated.View

@@ -1,4 +1,9 @@
 import {
+  reviewCommands,
+  parseReview,
+  type ReviewCommand,
+} from "@t3tools/client-runtime/agent-review";
+import {
   composerSearchQuery,
   settleComposerSearch,
 } from "@t3tools/client-runtime/composer-editor/trigger-continuation";
@@ -131,7 +136,15 @@ type CommandItem =
       readonly id: string;
       /** T3's own commands, which the composer runs rather than sends. */
       readonly type: "command";
-      readonly command: "side" | "btw" | "clear" | "fork" | "usage" | "secret" | "wrapped";
+      readonly command:
+        | ReviewCommand
+        | "side"
+        | "btw"
+        | "clear"
+        | "fork"
+        | "usage"
+        | "secret"
+        | "wrapped";
       readonly label: string;
       readonly description: string;
     }
@@ -310,7 +323,7 @@ function slashItems(input: {
   const skills = input.provider ? resolveProviderSkillsForCwd(input.provider, input.cwd) : [];
   const visibleSkills = getProviderSkillsForSlashMenu(skills, true);
   const local = (
-    command: "side" | "btw" | "clear" | "fork" | "usage" | "secret" | "wrapped",
+    command: ReviewCommand | "side" | "btw" | "clear" | "fork" | "usage" | "secret" | "wrapped",
     description: string,
   ) => {
     if (command.includes(query)) {
@@ -334,6 +347,8 @@ function slashItems(input: {
   if (input.atPromptStart && input.local.forkLatest) {
     local("fork", resolve(msg("Fork from the last response")));
   }
+  if (input.atPromptStart && input.local.onReview)
+    for (const { command, description } of reviewCommands) local(command, resolve(description));
   if (input.atPromptStart && input.local.offersFreshSession) {
     local("clear", resolve(msg("Start a fresh session")));
   }
@@ -1003,6 +1018,13 @@ function MenuPopover(props: {
     if (item.type === "command" && item.command === "secret") {
       if (props.onEdit(trigger, "")) props.onAddSecret?.();
       return;
+    }
+    if (item.type === "command") {
+      const review = parseReview("/" + item.command);
+      if (review) {
+        if (props.onEdit(trigger, "")) props.local.onReview?.(review.mode);
+        return;
+      }
     }
     props.onEdit(trigger, replacementFor(item));
     if (item.type === "model-picker") openModelPicker(props.threadRef);

@@ -1,3 +1,4 @@
+import { restoreReview } from "@t3tools/client-runtime/agent-review";
 import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@t3tools/contracts/chatAttachment";
 import { getMessages, msg } from "gt-react-native";
 
@@ -68,6 +69,7 @@ export async function editPendingThreadMessage(message: QueuedThreadMessage): Pr
     await flushComposerDrafts();
     if (!(await removeThreadOutboxMessage(message, revision))) return false;
     rollback = null;
+    restoreReview(appAtomRegistry, draftKey, message.context?.review);
     return true;
   } finally {
     try {

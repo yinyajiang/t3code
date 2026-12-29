@@ -1,3 +1,4 @@
+import { parseReview } from "../agentReview.ts";
 import {
   isClearComposerCommand,
   isForkComposerCommand,
@@ -74,6 +75,7 @@ export function composerRunsDraftLocally(input: {
   readonly sideChat: boolean;
   readonly usageLimits: boolean;
   readonly codexFeedback: boolean;
+  readonly review?: boolean;
   readonly freshSession: boolean;
   readonly fork: boolean;
 }): boolean {
@@ -84,6 +86,7 @@ export function composerRunsDraftLocally(input: {
     (input.usageLimits && isUsageLimitsCommand(input.text)) ||
     (input.codexFeedback && parseCodexFeedbackCommand(commandText) !== null) ||
     (input.fork && isForkComposerCommand(commandText)) ||
+    (input.review === true && !!parseReview(commandText)) ||
     (input.freshSession && isClearComposerCommand(commandText))
   );
 }

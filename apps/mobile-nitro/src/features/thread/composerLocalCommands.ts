@@ -1,3 +1,4 @@
+import { chooseReviewer, mobileReviewCommand } from "@t3tools/client-runtime/agent-review";
 import { useAtomValue } from "@effect/atom-react";
 import { FORK_UNAVAILABLE } from "@t3tools/client-runtime/state/composer-dispatch";
 import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/models";
@@ -63,6 +64,7 @@ const SHELL_WAIT_MS = 2_000;
  * `/fork`, `/clear`, `/usage`, Codex's `/feedback` and whether `/compact` has anything to compact.
  */
 export function useComposerLocalCommands(
+  composerKey: string,
   threadRef: ScopedThreadRef,
   hasThread: boolean,
   picks: ReturnType<typeof useThreadPicks>,
@@ -130,6 +132,15 @@ export function useComposerLocalCommands(
               ? m(msg("Available once the thread's worktree is set up."))
               : null;
   return {
+    onReview: handlesFork
+      ? mobileReviewCommand(
+          appAtomRegistry,
+          composerKey,
+          config,
+          picks.projectId ?? null,
+          () => void showAlert(m(chooseReviewer), ""),
+        )
+      : undefined,
     provider,
     modelSelection: picks.selection,
     runtimeMode: picks.runtimeMode,

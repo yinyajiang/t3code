@@ -22,19 +22,21 @@ import * as ProjectionStore from "./ProjectionStore.ts";
 import { isProviderCommand } from "./runOutput.ts";
 
 type PromptPart = Parameters<typeof withMessageSenderNote>[0] &
-  Pick<OrchestrationV2ConversationMessage, "text" | "context" | "createdBy">;
+  Pick<
+    OrchestrationV2ConversationMessage,
+    "text" | "context" | "createdBy" | "reviewPrompt" | "attachments"
+  >;
 
-const promptPartText = (
-  part: PromptPart,
-  previousCreatedBy: PromptPart["createdBy"] | undefined,
-) => {
-  const text = withMessageSenderNote(
+export const promptPartText = (part: PromptPart, previousCreatedBy?: PromptPart["createdBy"]) => {
+  const body = withMessageSenderNote(
     part,
     projectComposerContextForProvider({
       text: part.text,
       records: part.context?.records ?? [],
     }),
   );
+  const text =
+    part.reviewPrompt && !isSlashCommand(part) ? body + "\n\n" + part.reviewPrompt : body;
   return part.createdBy === "user" && previousCreatedBy === "agent"
     ? `User message:\n${text}`
     : text;

@@ -79,7 +79,12 @@ export function resolveProjectSettings(
   projectFile?: T3ProjectFile | null,
 ): ResolvedProjectSettings {
   const resolved = resolveProjectOverrides(settings, projectId, project);
-  return projectFile === undefined ? resolved : applyProjectFile(resolved, projectFile);
+  const reviewer = resolved.settings.agentReviewModelSelection;
+  const active =
+    reviewer && !resolveProjectProviderInstanceEnabled(settings, projectId, reviewer.instanceId)
+      ? { ...resolved, settings: { ...resolved.settings, agentReviewModelSelection: null } }
+      : resolved;
+  return projectFile === undefined ? active : applyProjectFile(active, projectFile);
 }
 
 function applyProjectFile(
@@ -165,6 +170,7 @@ function resolveProjectOverrides(
     if (
       (key === "textGenerationModelSelection" ||
         key === "sourceControlWriterModelSelection" ||
+        key === "agentReviewModelSelection" ||
         key === "reviewGuideModelSelection" ||
         key === "defaultModelSelection") &&
       value !== undefined &&

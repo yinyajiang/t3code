@@ -80,6 +80,7 @@ import { SnoozePresetsRow, sameSnoozePresets } from "./SnoozePresetsSettings";
 import { useDesktopUpdateState, useRunningAppVersion } from "../../state/desktopUpdate";
 import { managedTelemetryOffMessage, usePrimaryManagedPolicy } from "../../state/managedPolicy";
 import {
+  getCustomModelOptionsByInstance,
   getTextGenerationModelOptionsByInstance,
   resolveAppModelSelectionState,
   selectsPlanAgent,
@@ -103,6 +104,8 @@ import {
 import { EMPTY_SERVER_PROVIDERS } from "../../state/server";
 import { Button } from "../ui/button";
 import { DraftInput } from "../ui/draft-input";
+import { providerInstanceEntriesFor } from "../../providerInstances";
+import { Textarea } from "../ui/textarea";
 import { Input } from "../ui/input";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Switch } from "../ui/switch";
@@ -2187,7 +2190,8 @@ export function ThreadsSettingsPanel() {
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
   const navigate = useNavigate();
-  const { environment, connectedEnvironments, target, scope, configPending } = useSettingsScope();
+  const { environment, connectedEnvironments, targets, target, scope, configPending } =
+    useSettingsScope();
   const isProjectScope = scope.kind === "project" || scope.kind === "checkout";
   const environmentId = environment?.environmentId ?? null;
   const hasServerTargets = connectedEnvironments.length > 0;
@@ -2244,6 +2248,143 @@ export function ThreadsSettingsPanel() {
   const mixedAddProjectBaseDirectory = useScopedSettingsMixed(["addProjectBaseDirectory"]);
   const mixedTextGenerationModel = useScopedSettingsMixed(["textGenerationModelSelection"]);
 
+  const reviewer = settings.agentReviewModelSelection;
+  const reviewerEntries = providerInstanceEntriesFor(
+    serverProviders,
+    settings,
+    target?.projectId ?? null,
+  );
+  const reviewerOptions = getCustomModelOptionsByInstance(
+    settings,
+    serverProviders,
+    reviewer?.instanceId,
+    reviewer?.model,
+  );
+  const reviewerDisabled = useScopedModelDisabledReason(
+    "agentReviewModelSelection",
+    settings,
+    reviewerEntries,
+  );
+  const reviewerEntry = reviewerEntries.find((entry) => entry.instanceId === reviewer?.instanceId);
+  const mixedReview = useScopedSettingsMixed(["agentReviewInstructions"]);
+  const mixedReviewer = useScopedSettingsMixed(["agentReviewModelSelection"]);
+
+  const scopeKey = targets.map((target) => `${target.environmentId}:${target.projectId}`).join(",");
+  const clearReviewer = () => updateSettings({ agentReviewModelSelection: null });
+  const agentReviewSection = (
+    <SettingsSection id="agent-review" title={gt`Agent Review`}>
+      <SettingsRow
+        serverScoped
+        settingKeys={["agentReviewModelSelection"]}
+        {...setting("agent-review-model")}
+        resetAction={
+          reviewer || mixedReviewer ? (
+            <SettingResetButton
+              ariaLabel={gt`Reset ${{ title: gt`Reviewer model` }}`}
+              onClick={clearReviewer}
+            />
+          ) : null
+        }
+        control={
+          <div className="flex flex-wrap items-center gap-2">
+            <ProviderModelPicker
+              environmentId={environmentId}
+              activeInstanceId={reviewer?.instanceId ?? textGenInstanceId}
+              model={reviewer?.model ?? textGenModel}
+              lockedProvider={null}
+              instanceEntries={reviewerEntries}
+              getModelDisabledReason={reviewerDisabled}
+              modelOptionsByInstance={reviewerOptions}
+              triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
+              triggerAriaLabel={gt`Reviewer model`}
+              {...(mixedReviewer || !reviewer
+                ? { triggerLabel: mixedReviewer ? gt`Mixed` : gt`Choose model` }
+                : {})}
+              onInstanceModelChange={(instanceId, model) =>
+                updateSettings({
+                  agentReviewModelSelection: pickModelSelection(
+                    mixedReviewer ? null : reviewer,
+                    instanceId,
+                    model,
+                  ),
+                })
+              }
+            />
+            {reviewer && reviewerEntry && !mixedReviewer ? (
+              <TraitsPicker
+                provider={reviewerEntry.driverKind}
+                models={reviewerEntry.models.map((model) =>
+                  model.capabilities
+                    ? {
+                        ...model,
+                        capabilities: {
+                          ...model.capabilities,
+                          optionDescriptors:
+                            model.capabilities.optionDescriptors?.filter(
+                              (d) => d.role !== "mode",
+                            ) ?? [],
+                        },
+                      }
+                    : model,
+                )}
+                model={reviewer.model}
+                modelOptions={reviewer.options ?? []}
+                allowPromptInjectedEffort={false}
+                includePlanAgent={selectsPlanAgent(reviewer.options)}
+                triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
+                onModelOptionsChange={(options) =>
+                  updateSettings({
+                    agentReviewModelSelection: createModelSelection(
+                      reviewer.instanceId,
+                      reviewer.model,
+                      options,
+                    ),
+                  })
+                }
+              />
+            ) : null}
+            {isProjectScope && (reviewer || mixedReviewer) ? (
+              <Button size="sm" variant="ghost" onClick={clearReviewer}>
+                <T>Remove</T>
+              </Button>
+            ) : null}
+          </div>
+        }
+      />
+      <SettingsRow
+        serverScoped
+        settingKeys={["agentReviewInstructions"]}
+        {...setting("agent-review-instructions")}
+        resetAction={
+          mixedReview || settings.agentReviewInstructions ? (
+            <SettingResetButton
+              ariaLabel={gt`Reset ${{ title: gt`Additional review instructions` }}`}
+              onClick={() => updateSettings({ agentReviewInstructions: "" })}
+            />
+          ) : null
+        }
+      >
+        <div className="mt-3 max-w-2xl pb-3.5">
+          <Textarea
+            key={scopeKey + settings.agentReviewInstructions + mixedReview}
+            aria-label={gt`Additional review instructions`}
+            rows={3}
+            defaultValue={mixedReview ? "" : settings.agentReviewInstructions}
+            placeholder={
+              mixedReview
+                ? gt`Mixed`
+                : gt`Add review priorities, such as checking that existing shortcuts still work.`
+            }
+            onBlur={(event) => {
+              const value = event.target.value.trim();
+              if (mixedReview ? value !== "" : value !== settings.agentReviewInstructions)
+                updateSettings({ agentReviewInstructions: value });
+            }}
+          />
+        </div>
+      </SettingsRow>
+    </SettingsSection>
+  );
   return (
     <SettingsPageContainer>
       <SettingsSection id="new-projects" title={gt`New projects`}>
@@ -2619,6 +2760,14 @@ export function ThreadsSettingsPanel() {
           />
         </AdvancedSettings>
       </SettingsSection>
+      {targets.length > 0 &&
+      targets.every(
+        (t) =>
+          connectedEnvironments.find((env) => env.environmentId === t.environmentId)?.serverConfig
+            ?.environment.capabilities.reviewCommands,
+      )
+        ? agentReviewSection
+        : null}
     </SettingsPageContainer>
   );
 }
