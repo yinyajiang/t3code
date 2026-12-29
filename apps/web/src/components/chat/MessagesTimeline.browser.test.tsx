@@ -2332,6 +2332,59 @@ describe("MessagesTimeline attachments", () => {
   });
 });
 
+it("shows review commands at their message boundaries alongside a fresh session", async () => {
+  setup();
+  const entries = (["on", "once", "off", undefined, "on"] as const).map((review, index) =>
+    v2Item("user_message", {
+      id: `review-${index}`,
+      messageId: MessageId.make(`review-${index}`),
+      ordinal: index + 1,
+      text: index === 4 ? "/status" : `Request ${index}`,
+      attachments: [],
+      updatedAt: DateTime.makeUnsafe("2026-09-27T12:00:00Z"),
+      createdBy: "user",
+      inputIntent: "turn_start",
+      freshContext: index === 0,
+      ...(review
+        ? {
+            context: { version: 1 as const, records: [], review },
+            reviewPrompt: "private review criteria",
+          }
+        : {}),
+    }),
+  );
+  await using screen = await renderElement(
+    <MessagesTimeline
+      {...baseProps()}
+      timelineEntries={deriveTimelineEntriesFromVisibleTurnItems({
+        visibleTurnItems: entries,
+        optimisticMessages: [],
+      })}
+    />,
+  );
+  await vi.waitFor(() => {
+    const labels = [
+      "New session",
+      "Ongoing review enabled",
+      "Request 0",
+      "Review this request only",
+      "Request 1",
+      "Ongoing review disabled",
+      "Request 2",
+      "Request 3",
+      "/status",
+    ];
+    const rows = labels.map((label) => screen.getByText(label, { exact: true }).element());
+    for (const [index, row] of rows.entries()) {
+      if (index)
+        expect(
+          rows[index - 1]!.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
+    }
+    expect(document.body.textContent).not.toContain("private review criteria");
+  });
+});
+
 describe("MessagesTimeline thread find", () => {
   it("shows every gap at its history boundary when message times go backwards", async () => {
     setup();

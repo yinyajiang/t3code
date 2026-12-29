@@ -1,3 +1,4 @@
+import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import * as Equal from "effect/Equal";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import type { ProjectId, EnvironmentId } from "@t3tools/contracts/baseSchemas";
@@ -32,6 +33,21 @@ export const reviewCommands = [
     description: msg("Turn off automatic review and fixes from the next message on"),
   },
 ] as const;
+const reviewHistoryLabels = {
+  on: msg("Ongoing review enabled"),
+  once: msg("Review this request only"),
+  off: msg("Ongoing review disabled"),
+};
+
+export function reviewHistoryLabel(item: OrchestrationV2TurnItem | undefined) {
+  return item?.type === "user_message" &&
+    item.reviewPrompt &&
+    item.context?.review &&
+    !isSlashCommand(item)
+    ? reviewHistoryLabels[item.context.review]
+    : null;
+}
+
 export type ReviewCommand = (typeof reviewCommands)[number]["command"];
 export type OnReview = (mode: PendingReview["mode"]) => void;
 export function parseReview(text: string) {

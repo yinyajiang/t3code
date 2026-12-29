@@ -1,3 +1,4 @@
+import { reviewHistoryLabel } from "@t3tools/client-runtime/agent-review";
 import type { ProviderMentionSkill } from "@t3tools/client-runtime/providerSkills";
 import { copySnapshot as copySnapshotToClipboard } from "./copySnapshot";
 import { InlineAudioPreview } from "../files/InlineAudioPreview";
@@ -431,6 +432,8 @@ function UserVideoAttachment({
 export function UserMessageRow({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
   const ctx = use(TimelineRowCtx);
   const item = row.projectedItem?.item;
+  const m = useMessages();
+  const review = reviewHistoryLabel(item);
   const modelSwitch = item?.type === "user_message" ? item.modelSwitch : undefined;
   const note = useModelSwitchNote(ctx.activeThreadEnvironmentId, modelSwitch);
   const specialRow =
@@ -452,6 +455,7 @@ export function UserMessageRow({ row }: { row: Extract<TimelineRow, { kind: "mes
   return (
     <>
       {item?.type === "user_message" && item.freshContext ? <FreshSessionRow /> : null}
+      {review ? <TimelineSystemDivider label={m(review)} icon={EyeIcon} /> : null}
       {specialRow ? (
         <>
           {specialRow}

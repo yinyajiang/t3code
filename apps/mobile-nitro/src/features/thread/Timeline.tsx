@@ -1,3 +1,4 @@
+import { reviewHistoryLabel } from "@t3tools/client-runtime/agent-review";
 import { useAtomValue } from "@effect/atom-react";
 import { toServerClock } from "@t3tools/client-runtime/clock";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
@@ -118,6 +119,7 @@ import { useMcpSignIn } from "./McpSignInSheet.tsx";
 import { ThreadGuestPendingMessage } from "./ThreadGuestShareBar.tsx";
 import {
   ContextDividerLabel,
+  ThreadContextDivider,
   ThreadHandoffRow,
   ThreadModelSwitchNote,
   ThreadMovedDivider,
@@ -859,8 +861,10 @@ const UserMessage = memo(function UserMessage(props: {
     body.quotes.length === 0 &&
     hasAttachments &&
     bubbleAttachments.every((attachment) => voiceMessageDuration(attachment) !== null);
+  const review = reviewHistoryLabel(message.projectedItem?.item);
   return (
     <View>
+      {review ? <ThreadContextDivider label={m(review)} icon="eye" /> : null}
       <View layout={USER_OUTER_LAYOUT}>
         {presentation.attribution === "t3code" ? (
           <Text

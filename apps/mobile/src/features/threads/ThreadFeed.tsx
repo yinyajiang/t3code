@@ -1,3 +1,4 @@
+import { reviewHistoryLabel } from "@t3tools/client-runtime/agent-review";
 import { htmlRenderCitation } from "@t3tools/client-runtime/html-render-citation";
 import { projectPanelPath } from "@t3tools/client-runtime/project-entry-path";
 import { useAtomValue } from "@effect/atom-react";
@@ -5444,6 +5445,13 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     reflowAnchorRef,
   ]);
 
+  const reviewDivider = (row: GroupedThreadFeedRow) => {
+    const label = row.type === "message" && reviewHistoryLabel(row.message.projectedItem?.item);
+    return label ? (
+      <ThreadContextDivider label={m(label)} icon="eye" iconColor={iconSubtleColor} />
+    ) : null;
+  };
+
   const renderItem = (info: { item: GroupedThreadFeedRow; index: number }) => (
     <DisclosureRow
       key={info.item.id}
@@ -5475,6 +5483,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
               iconColor={iconSubtleColor}
             />
           ) : null}
+          {reviewDivider(info.item)}
           {renderFeedEntry(info, {
             m,
             onWorkGroupResize: (key, height) => {
