@@ -32,7 +32,7 @@ const isBrowseError = Schema.is(FilesystemBrowseError);
 export function useOpenNotebook(thread: ScopedThreadRef | null) {
   const gt = useGT();
   const [notebookPrompt, setPrompt] = useState<NotebookFolderPrompt | null>(null);
-  const [path] = useNotebookDirectory();
+  const path = useNotebookDirectory(thread?.environmentId ?? null);
   const canRead = useEnvironmentScope(thread?.environmentId ?? null, AuthFilesystemReadScope);
   const hostAccess = useEnvironmentScope(thread?.environmentId ?? null, AuthTerminalOperateScope);
   const canCreate = useAtomValue(

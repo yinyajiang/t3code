@@ -8,6 +8,7 @@ import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import { useMessages, msg } from "gt-react";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
+  ProjectListEntriesError,
   type ProjectListEntriesResult,
   type ProjectReadFileResult,
   ProjectReadFileError,
@@ -284,6 +285,7 @@ function errorMessage(cause: unknown, resolve: MessageResolver): string | null {
   return thrownErrorMessage(cause, resolve) ?? resolve(msg("Workspace query failed."));
 }
 
+const isProjectListEntriesError = Schema.is(ProjectListEntriesError);
 const isProjectReadFileError = Schema.is(ProjectReadFileError);
 
 /** `revision` is the workspace mutation id; a new one refetches the listing. */
@@ -293,7 +295,7 @@ export function useProjectEntriesQuery(
   directoryPath?: string,
   revision?: string | null,
   providedResolve?: MessageResolver,
-): ProjectQueryState<ProjectListEntriesResult> {
+): ProjectQueryState<ProjectListEntriesResult> & { readonly isRootMissing: boolean } {
   const currentMessages = useMessages();
   const resolve = providedResolve ?? currentMessages;
   const fileAccess = useFilesystemReadAccess(environmentId, resolve);
@@ -304,12 +306,14 @@ export function useProjectEntriesQuery(
   const result = useAtomValue(revisionedQuery(atom, canReadFiles ? revision : undefined));
   const refreshAtom = useAtomRefresh(atom);
   const refresh = () => refreshAtom();
+  const cause = failureCause(result);
   return {
     data: AsyncResult.getOrElse(result, () => null),
+    isRootMissing: isProjectListEntriesError(cause) && cause.failure === "workspace_root_not_found",
     error: fileAccess.isPending
       ? null
       : canReadFiles
-        ? errorMessage(failureCause(result), resolve)
+        ? errorMessage(cause, resolve)
         : (fileAccess.error ?? resolve(msg("This connection cannot read host files."))),
     isPending: fileAccess.isPending || result.waiting,
     refresh,

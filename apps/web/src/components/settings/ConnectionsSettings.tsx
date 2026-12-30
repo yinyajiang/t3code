@@ -41,6 +41,7 @@ import { isPinnedSectionBoundary } from "../../hooks/useEnvironmentPin";
 import { isLocalEnvironmentDisabled } from "../../localEnvironment";
 import {
   applyWslEnableSelection,
+  isConfigurableEnvironment,
   isServerNetworkAccessible,
   isWslSettingsRowVisible,
   isTailscaleDetectionSkipped,
@@ -62,6 +63,7 @@ import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { usePeerLinkHosts } from "~/state/peerLinks";
 import { LoadBalancingSettings } from "./LoadBalancingSettings";
+import { NotebookDirectorySettings } from "./NotebookDirectorySettings";
 import { PullRequestRoutingSettings } from "./PullRequestRoutingSettings";
 import { Input } from "../ui/input";
 import {
@@ -377,11 +379,10 @@ function ConnectionsSettingsContent({
       ];
     },
   );
-  const loadBalancingEnvironments = orderPinnedEnvironmentsFirst(
-    [
-      ...(primaryEnvironment ? [primaryEnvironment] : []),
-      ...savedEnvironments.filter((environment) => environment.entry.enabled),
-    ].filter((environment) => environment.connection.phase !== "unsupported"),
+  const configurableEnvironments = orderPinnedEnvironmentsFirst(
+    [...(primaryEnvironment ? [primaryEnvironment] : []), ...savedEnvironments].filter(
+      isConfigurableEnvironment,
+    ),
     (environment) => environment.pinned,
   );
   const [desktopServerExposureMutationError, setDesktopServerExposureMutationError] = useState<
@@ -1765,6 +1766,7 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
           </>
         )}
       </SettingsSection>
+      <NotebookDirectorySettings environments={configurableEnvironments} />
       {hasCloudPublicConfig() ? (
         <RemoveT3ConnectEnvironmentDialog
           environmentLabel={pendingT3ConnectRemoval?.label ?? null}
@@ -1787,8 +1789,8 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
             />
           ))
         : null}
-      <LoadBalancingSettings environments={loadBalancingEnvironments} />
-      <PullRequestRoutingSettings environments={loadBalancingEnvironments} />
+      <LoadBalancingSettings environments={configurableEnvironments} />
+      <PullRequestRoutingSettings environments={configurableEnvironments} />
     </SettingsPageContainer>
   );
 }

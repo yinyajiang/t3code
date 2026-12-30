@@ -70,6 +70,7 @@ export interface SettingsSearchItem {
   readonly secretProvidersOnly?: boolean;
   readonly cloudOnly?: boolean;
   readonly environmentOnly?: boolean;
+  readonly configurableEnvironmentOnly?: boolean;
   readonly providerSettingsOnly?: boolean;
   readonly localBackendManagementOnly?: boolean;
   readonly localEnvironmentOnly?: boolean;
@@ -89,6 +90,7 @@ export interface SettingsSearchAvailability {
   readonly localEnvironmentDisabled?: boolean;
   readonly hasCloudPublicConfig: boolean;
   readonly hasEnvironment: boolean;
+  readonly hasConfigurableEnvironment?: boolean;
   readonly hasProviderSettingsEnvironment: boolean;
   readonly canManageLocalBackend: boolean;
   readonly isWslSettingsRowVisible: boolean;
@@ -979,12 +981,6 @@ const SETTINGS_ROWS = [
     ],
   },
   {
-    id: "notebook-directory",
-    title: msg("Notebook folder"),
-    to: "/settings/general",
-    searchTerms: [msg("Notebook"), msg("Files")],
-  },
-  {
     id: "usage-limits-show-used",
     title: msg("Show usage consumed"),
     to: "/settings/general",
@@ -1848,6 +1844,13 @@ const SETTINGS_ROWS = [
     searchTerms: [msg("add pair backend host code ssh config agent tunnel saved t3 connect")],
   },
   {
+    id: "notebook-directory",
+    title: msg("Notebook folder"),
+    to: "/settings/connections",
+    searchTerms: [msg("Notebook"), msg("Files")],
+    configurableEnvironmentOnly: true,
+  },
+  {
     id: "load-balancing",
     title: msg("Load balancing"),
     to: "/settings/connections",
@@ -2277,6 +2280,7 @@ export function filterAvailableSettingsSearchItems(
     (item) =>
       (!item.cloudOnly || availability.hasCloudPublicConfig) &&
       (!item.environmentOnly || availability.hasEnvironment) &&
+      (!item.configurableEnvironmentOnly || availability.hasConfigurableEnvironment === true) &&
       (!item.providerSettingsOnly || availability.hasProviderSettingsEnvironment) &&
       (!item.localBackendManagementOnly || availability.canManageLocalBackend) &&
       (!item.localEnvironmentOnly || !availability.localEnvironmentDisabled) &&

@@ -5,6 +5,7 @@ import { mSource, msg } from "gt-react";
 import { getPairingTokenFromUrl } from "@t3tools/shared/remote";
 import { readHostedPairingRequest } from "../../hostedPairing";
 import type { MessageResolver } from "../../i18n/messages";
+import type { EnvironmentPresentation } from "../../state/environments";
 import { formatDateTimeTimestamp } from "../../timestampFormat";
 import type { AuthClientMetadata, ServerAuthPolicy } from "@t3tools/contracts/auth";
 import type {
@@ -22,6 +23,13 @@ import {
 } from "../desktopUpdate.logic";
 
 type WslEnableBridge = Pick<DesktopBridge, "setWslBackendEnabled" | "setWslDistro" | "setWslOnly">;
+
+export function isConfigurableEnvironment({ entry, connection }: EnvironmentPresentation) {
+  return (
+    connection.phase !== "unsupported" &&
+    (entry.target._tag === "PrimaryConnectionTarget" || entry.enabled)
+  );
+}
 
 /** Desktop skips Tailscale probing until network/Serve is enabled to avoid macOS prompts; a missing
  * endpoint then means unchecked, not unavailable. */

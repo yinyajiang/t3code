@@ -11,7 +11,7 @@ import { serverEnvironment } from "~/state/server";
 import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
 
 export function useFileMutations(environmentId: EnvironmentId) {
-  const [directory] = useNotebookDirectory();
+  const directory = useNotebookDirectory(environmentId);
   const home = useAtomValue(
     serverEnvironment.configValueAtom(environmentId),
     (config) => config?.homeDirectory,
