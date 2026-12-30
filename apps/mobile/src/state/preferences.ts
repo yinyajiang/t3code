@@ -3,6 +3,7 @@ import {
   MOBILE_DEFAULT_STORED_LAYOUT,
   sidebarShowsRepositoryOwner,
 } from "@t3tools/client-runtime/thread-row-layout";
+import { DEFAULT_ENVIRONMENT_SWITCHER } from "@t3tools/contracts/settings";
 import { createRuntimeCommand } from "@t3tools/client-runtime/state/runtime";
 import * as Effect from "effect/Effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -143,6 +144,13 @@ export const showRepositoryOwnerAtom = Atom.make((get) => {
     )
   );
 });
+export const environmentSwitcherAtom = Atom.make((get) => {
+  const preferences = get(mobilePreferencesAtom);
+  return AsyncResult.isSuccess(preferences)
+    ? (preferences.value.environmentSwitcher ?? DEFAULT_ENVIRONMENT_SWITCHER)
+    : null;
+});
+
 export const usageLimitsShowUsedAtom = Atom.make((get): boolean | null => {
   const preferences = get(mobilePreferencesAtom);
   if (!AsyncResult.isSuccess(preferences) || preferences.waiting) return null;

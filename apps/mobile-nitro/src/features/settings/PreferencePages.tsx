@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { ENVIRONMENT_SWITCHER_POSITIONS } from "@t3tools/client-runtime/environment-switcher";
 import { nativeLanguageName, SYSTEM_LANGUAGE } from "@t3tools/client-runtime/locales";
 import type { SidebarProjectGroupingMode } from "@t3tools/contracts/settings";
 import { msg, type Msg } from "gt-i18n";
@@ -104,6 +105,7 @@ export function GeneralScreen() {
   const m = useMessages();
   const navigation = useNavigation<StackNavigationProp<SettingsRoutes>>();
   const preferences = useAtomValue(preferencesAtom);
+  const preferencesLoaded = useAtomValue(preferencesLoadedAtom);
   return (
     <SettingsPage>
       <GroupedSection>
@@ -141,6 +143,48 @@ export function GeneralScreen() {
           ),
         )}
       >
+        <ToggleRow
+          title={m(msg("Environment switcher"))}
+          description={m(
+            msg(
+              "Shown only when you have multiple devices. Swipe to filter projects and threads by environment.",
+            ),
+          )}
+          value={preferencesLoaded ? preferences.environmentSwitcher.enabled : null}
+          onChange={(enabled) =>
+            void savePreferences({
+              environmentSwitcher: { ...preferences.environmentSwitcher, enabled },
+            })
+          }
+        />
+        {preferences.environmentSwitcher.enabled ? (
+          <ToggleRow
+            title={m(msg("Icon only"))}
+            value={preferences.environmentSwitcher.iconOnly ?? false}
+            onChange={(iconOnly) =>
+              void savePreferences({
+                environmentSwitcher: { ...preferences.environmentSwitcher, iconOnly },
+              })
+            }
+          />
+        ) : null}
+        {preferences.environmentSwitcher.enabled
+          ? ENVIRONMENT_SWITCHER_POSITIONS.map(({ value, label }) => (
+              <ChoiceRow
+                key={value}
+                title={m(label)}
+                selected={preferences.environmentSwitcher.position === value}
+                onPress={() =>
+                  void savePreferences({
+                    environmentSwitcher: {
+                      ...preferences.environmentSwitcher,
+                      position: value,
+                    },
+                  })
+                }
+              />
+            ))
+          : null}
         <ToggleRow
           title={m(msg("Working section"))}
           value={preferences.workingShelfEnabled}

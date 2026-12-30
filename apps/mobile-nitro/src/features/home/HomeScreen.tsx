@@ -207,7 +207,12 @@ import {
   type ThreadRowContext,
   type ThreadRowData,
 } from "./ThreadListRow.tsx";
-import { useBottomInset, useListBottomPadding } from "../../ui/bottomInsets.ts";
+import { environmentSwitcherLayout } from "@t3tools/client-runtime/environment-switcher";
+import {
+  ENVIRONMENT_SWITCHER_HEIGHT,
+  ThreadEnvironmentSwitcher,
+} from "./ThreadEnvironmentSwitcher.tsx";
+import { useBottomInset, useFloatingBottom, useListBottomPadding } from "../../ui/bottomInsets.ts";
 import { useSafeArea } from "../../ui/safeArea.ts";
 
 type ShelfKind = "working" | "snoozed" | "settled";
@@ -814,6 +819,10 @@ function ChatsContent() {
     projectOptions,
     saveFilters,
   ]);
+  const { position: switcherPosition, iconOnly } = environmentSwitcherLayout(
+    preferences.environmentSwitcher,
+    filterEnvironments.length,
+  );
   const listChips: ReadonlyArray<FilterGroup | ChipButton> = chipGroups;
 
   const searchEnvironmentIds =
@@ -1455,18 +1464,25 @@ function ChatsContent() {
 
   const [rows] = useState(() => new ListDataSource<Rows>({ isContentEqualByType: rowContent }));
   const [noticeClearance, setNoticeClearance] = useState(0);
-  // Only subscribe to the top safe area on iOS when rows could fit in one screen (shelf gap),
-  // avoiding re-renders at cold launch and on every navigation-bar collapse frame while scrolling.
+  // Only the shelf gap and a top switcher need the changing iOS navigation-bar inset.
   const mightFitShelves =
     items.length * SHELF_MIN_HEIGHT < height &&
     (layout.workingCount > 0 || layout.snoozedCount > 0 || layout.settledCount > 0);
   const topInset = useSafeArea(
-    ...(Platform.OS === "ios" && mightFitShelves ? ["top" as const] : []),
+    ...(Platform.OS === "ios" && (mightFitShelves || switcherPosition === "top")
+      ? ["top" as const]
+      : []),
   ).top;
   const bottomInset = useBottomInset();
-  const listBottomPadding = useListBottomPadding(LIST_END_GAP, noticeClearance);
+  const switcherBottom = Math.max(useFloatingBottom(8), noticeClearance);
+  const listTopPadding = switcherPosition === "top" ? ENVIRONMENT_SWITCHER_HEIGHT : 0;
+  const listBottomPadding = useListBottomPadding(
+    LIST_END_GAP,
+    switcherPosition === "bottom" ? switcherBottom + ENVIRONMENT_SWITCHER_HEIGHT : noticeClearance,
+  );
   const listHeight =
     height -
+    listTopPadding -
     listBottomPadding -
     (Platform.OS === "ios" ? topInset + bottomInset : ANDROID_TOP_ROW_HEIGHT);
   const [shelfGap, setShelfGap] = useState(0);
@@ -1488,13 +1504,20 @@ function ChatsContent() {
         contentPadding={{
           left: horizontalInsets.left,
           right: horizontalInsets.right,
-          top: 0,
+          top: listTopPadding,
           bottom: listBottomPadding,
         }}
         layout={{ flex: 1 }}
       />
     ),
-    [rows, renderers, horizontalInsets.left, horizontalInsets.right, listBottomPadding],
+    [
+      rows,
+      renderers,
+      horizontalInsets.left,
+      horizontalInsets.right,
+      listTopPadding,
+      listBottomPadding,
+    ],
   );
 
   const hasAnyThreads =
@@ -1933,6 +1956,26 @@ function ChatsContent() {
             : {})}
         />
       )}
+      {switcherPosition && chipGroups[0] ? (
+        <View
+          layout={{
+            position: "absolute",
+            ...(switcherPosition === "top" ? { top: topInset } : { bottom: switcherBottom }),
+            left: horizontalInsets.left,
+            right: horizontalInsets.right,
+            paddingHorizontal: 16,
+          }}
+          style={{ background: inSidebar ? theme.drawer : theme.screen }}
+        >
+          <ThreadEnvironmentSwitcher
+            group={chipGroups[0]}
+            iconOnly={iconOnly}
+            threads={threads}
+            now={now}
+            environments={filterEnvironments}
+          />
+        </View>
+      ) : null}
       {showSearchRecents ? (
         <View
           layout={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}

@@ -1,3 +1,7 @@
+import {
+  ENVIRONMENT_SWITCHER_POSITIONS,
+  isDefaultEnvironmentSwitcher,
+} from "@t3tools/client-runtime/environment-switcher";
 import { isValidNotebookDirectory } from "@t3tools/client-runtime/project-entry-path";
 import { scopedIdleCompaction } from "@t3tools/client-runtime/provider-advanced";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
@@ -103,6 +107,7 @@ import {
 } from "../../state/environments";
 import { EMPTY_SERVER_PROVIDERS } from "../../state/server";
 import { Button } from "../ui/button";
+import { Checkbox } from "../ui/checkbox";
 import { DraftInput } from "../ui/draft-input";
 import { providerInstanceEntriesFor } from "../../providerInstances";
 import { Textarea } from "../ui/textarea";
@@ -111,6 +116,7 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../
 import { Switch } from "../ui/switch";
 import { ScopedSwitch } from "./ScopedSwitch";
 import { stackedThreadToast, toastManager } from "../ui/toast";
+import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import {
   autoSettleDaysField,
@@ -584,6 +590,9 @@ export function useSettingsRestore(onRestored?: () => void) {
       ? [gt`Shared panel width`]
       : []),
     ...getChangedTypographySettingLabels(settings, messages),
+    ...(!isDefaultEnvironmentSwitcher(settings.environmentSwitcher)
+      ? [gt`Environment switcher`]
+      : []),
     ...(!isDefaultSidebarRowLayout(resolveSidebarRowLayout(settings.sidebarRowLayout))
       ? [gt`Sidebar thread rows`]
       : []),
@@ -798,6 +807,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       confirmQuit: DEFAULT_UNIFIED_SETTINGS.confirmQuit,
       textGenerationModelSelection: DEFAULT_UNIFIED_SETTINGS.textGenerationModelSelection,
       threadTitleInstructions: DEFAULT_UNIFIED_SETTINGS.threadTitleInstructions,
+      environmentSwitcher: DEFAULT_UNIFIED_SETTINGS.environmentSwitcher,
       sidebarRowLayout: DEFAULT_UNIFIED_SETTINGS.sidebarRowLayout,
       sidebarRowLayoutSetAt: localSidebarRowLayoutSetAt(),
       ...RESET_THREAD_DETAILS_ITEMS,
@@ -896,6 +906,7 @@ export function GeneralSettingsPanel() {
   const setting = useSearchableSetting();
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
+  const { environmentSwitcher } = settings;
   const lastEnabledProjectGroupingMode = useRef<SidebarProjectGroupingMode>(
     readLastEnabledProjectGroupingMode(),
   );
@@ -961,6 +972,65 @@ export function GeneralSettingsPanel() {
 
       <SettingsSection {...subsection("sidebar")}>
         <SidebarNavigationSettings />
+        <SettingsRow
+          {...setting("environment-switcher")}
+          description={gt`Shown only when you have multiple devices. Swipe to filter projects and threads by environment.`}
+          resetAction={
+            !isDefaultEnvironmentSwitcher(environmentSwitcher) ? (
+              <SettingResetButton
+                ariaLabel={gt`Reset environment switcher to default`}
+                onClick={() =>
+                  updateSettings({
+                    environmentSwitcher: DEFAULT_UNIFIED_SETTINGS.environmentSwitcher,
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <div className="flex flex-wrap items-center gap-3">
+              {environmentSwitcher.enabled ? (
+                <>
+                  <label className="flex cursor-pointer items-center gap-1.5 text-sm">
+                    <Checkbox
+                      checked={environmentSwitcher.iconOnly ?? false}
+                      onCheckedChange={(iconOnly) =>
+                        updateSettings({
+                          environmentSwitcher: { ...environmentSwitcher, iconOnly },
+                        })
+                      }
+                    />
+                    {gt`Icon only`}
+                  </label>
+                  <ToggleGroup
+                    aria-label={gt`Environment switcher position`}
+                    value={[environmentSwitcher.position]}
+                    onValueChange={([position]) => {
+                      if (position === "top" || position === "bottom") {
+                        updateSettings({
+                          environmentSwitcher: { ...environmentSwitcher, position },
+                        });
+                      }
+                    }}
+                  >
+                    {ENVIRONMENT_SWITCHER_POSITIONS.map(({ value, label }) => (
+                      <ToggleGroupItem key={value} value={value}>
+                        {m(label)}
+                      </ToggleGroupItem>
+                    ))}
+                  </ToggleGroup>
+                </>
+              ) : null}
+              <Switch
+                aria-label={gt`Environment switcher`}
+                checked={environmentSwitcher.enabled}
+                onCheckedChange={(enabled) =>
+                  updateSettings({ environmentSwitcher: { ...environmentSwitcher, enabled } })
+                }
+              />
+            </div>
+          }
+        />
         <SettingsRow
           {...setting("project-grouping")}
           description={<T>Combine matching repositories across environments.</T>}

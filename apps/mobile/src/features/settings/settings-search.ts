@@ -177,6 +177,8 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`group projects`,
     msg({ context: "settings search keyword" })`organization`,
     msg({ context: "settings search keyword" })`sidebar`,
+    msg("Environment switcher"),
+    msg("Icon only"),
     msg({ context: "settings search keyword" })`working section`,
     msg({ context: "settings search keyword" })`new threads`,
     msg({ context: "settings search keyword" })`last project`,

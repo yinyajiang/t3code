@@ -17,7 +17,12 @@ import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import { IssueInvolvement, IssueListSort, IssueListState } from "@t3tools/contracts/issue";
 import { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { PullRequestMergeMethod } from "@t3tools/contracts/pullRequest";
-import { SidebarProjectGroupingMode, ToolCallVisibility } from "@t3tools/contracts/settings";
+import {
+  DEFAULT_ENVIRONMENT_SWITCHER,
+  EnvironmentSwitcherSettings,
+  SidebarProjectGroupingMode,
+  ToolCallVisibility,
+} from "@t3tools/contracts/settings";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { MOBILE_THEME_IDS, type MobileThemeId } from "@t3tools/shared/mobileTheme";
@@ -280,6 +285,7 @@ const Preferences = Schema.Struct({
   modelOptionMemory: ModelOptionMemory,
   navigationTabOrder: Schema.Array(NavigationTabSchema),
   hiddenNavigationTabs: Schema.Array(NavigationTabSchema),
+  environmentSwitcher: EnvironmentSwitcherSettings,
   threadSwipes: ThreadSwipePreferences,
   threadRowLayout: ThreadRowLayoutSchema,
   /** When `threadRowLayout` last changed here or by an agent; only newer agent sets apply. */
@@ -357,6 +363,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   modelOptionMemory: {},
   navigationTabOrder: [],
   hiddenNavigationTabs: [],
+  environmentSwitcher: DEFAULT_ENVIRONMENT_SWITCHER,
   threadSwipes: DEFAULT_THREAD_SWIPES,
   threadRowLayout: {},
   threadRowLayoutSetAt: "",
@@ -568,6 +575,11 @@ export function decodePreferences(raw: string | undefined): Preferences {
     ),
     navigationTabOrder: decodeNavigationTabs(record.navigationTabOrder),
     hiddenNavigationTabs: decodeNavigationTabs(record.hiddenNavigationTabs),
+    environmentSwitcher: fieldOr(
+      EnvironmentSwitcherSettings,
+      record.environmentSwitcher,
+      DEFAULT_ENVIRONMENT_SWITCHER,
+    ),
     threadSwipes: fieldOr(ThreadSwipePreferences, record.threadSwipes, DEFAULT_THREAD_SWIPES),
     threadRowLayout: migrateRepositoryOwner(
       decodeThreadRowLayout(record.threadRowLayout),

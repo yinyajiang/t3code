@@ -1,3 +1,4 @@
+import { environmentSwitcherLayout } from "@t3tools/client-runtime/environment-switcher";
 import { regenerateThreadTitlesSequentially } from "@t3tools/client-runtime/state/thread-selection";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { type M, msg, T, useGT, useMessages, plural, part } from "gt-react";
@@ -127,6 +128,7 @@ import {
 } from "@t3tools/client-runtime/state/project-grouping";
 import {
   buildSidebarProjectPickerEntries,
+  buildSidebarProjectSnapshots,
   projectGroupsSpanEnvironments,
   resolveSidebarProjectScope,
   filterSidebarProjectScopeKeysByEnvironment,
@@ -278,6 +280,7 @@ import { isSidebarUtilityPage } from "./sidebar/mainAppLocation";
 import { onNavigationBlocked } from "../lib/navigationBlockers";
 import { restoreFocusOnThreadReenter } from "../lib/terminalFocus";
 import { SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
+import { SidebarEnvironmentSwitcher } from "./sidebar/SidebarEnvironmentSwitcher";
 import { SidebarProjectScopeMenu } from "./sidebar/SidebarProjectScopeMenu";
 import {
   composerDraftHasUserContent,
@@ -542,6 +545,7 @@ function routeThreadOnly(
 // Separate hooks cache maps independently of later Sidebar hooks and preserve dnd-kit inputs.
 function useSidebarThreads(input: {
   readonly projectScopeKey: string | null;
+  readonly snoozeWakeClock: number;
   readonly scopedProjectKeys: ReadonlySet<string> | null;
   readonly serverConfigs: ReadonlySet<EnvironmentId>;
   readonly connectedEnvironmentIds: readonly EnvironmentId[];
@@ -578,8 +582,6 @@ function useSidebarThreads(input: {
     inboxReturns.subscribe,
     inboxReturns.getSnapshot,
   );
-  // Minute-quantized clocks would delay second-precise snooze wakes by up to a minute.
-  const snoozeWakeClock = useSnoozeWakeClock(threads);
   const [settledShelfExpanded, setSettledShelfExpanded] = useLocalStorage(
     SETTLED_SHELF_EXPANDED_KEY,
     false,
@@ -621,7 +623,7 @@ function useSidebarThreads(input: {
     renamingRow,
     workingShelfEnabled,
     sortActiveBySend: folderGroups !== null,
-    clockKey: `${snoozeWakeClock}:${inboxReturnsVersion}`,
+    clockKey: `${input.snoozeWakeClock}:${inboxReturnsVersion}`,
   });
 
   const { pinnedThreads, activeThreads, workingThreads, snoozedThreads, settledThreads } =
@@ -1119,6 +1121,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       );
     },
   });
+  const { position: switcherPosition, iconOnly } = environmentSwitcherLayout(
+    useClientSettings((settings) => settings.environmentSwitcher),
+    environments.length,
+  );
   const boringSidebarEnabled = useClientSettings((settings) => settings.boringSidebarEnabled);
   const manualProjectOrder = useClientSettings(
     (settings) => settings.sidebarProjectSortOrder === "manual",
@@ -1331,8 +1337,28 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     : resolveProjectScope(widenedProjectScopeKeys);
   const projectScopeKey = JSON.stringify([projectScopeKeys, excludedIds]);
   const changeEnvironmentFilter = useStableCallback((next: ReadonlySet<EnvironmentId>) => {
+    // A direct switch adds one machine and removes others in the same gesture. Check
+    // the repository's members on both sides, just as if the new machine was checked first.
+    const switching =
+      persistedProjectScopeKeys.length > 0 &&
+      [...next].some((id) => !excludedEnvironmentIds.has(id)) &&
+      [...excludedEnvironmentIds].some((id) => !next.has(id));
     const keys = filterSidebarProjectScopeKeysByEnvironment({
-      groups: projectGroups,
+      groups: switching
+        ? buildSidebarProjectSnapshots(
+            {
+              projects: projects.filter(
+                ({ environmentId }) =>
+                  !excludedEnvironmentIds.has(environmentId) || !next.has(environmentId),
+              ),
+              groupScratchProjects: true,
+              settings: projectGroupingSettings,
+              primaryEnvironmentId,
+              resolveEnvironmentLabel: (id) => environmentLabelById.get(id) ?? null,
+            },
+            messages,
+          )
+        : projectGroups,
       environmentIds: environments.map((environment) => environment.environmentId),
       keys: persistedProjectScopeKeys,
       settings: projectGroupingSettings,
@@ -1447,6 +1473,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const target = entry?.targetProject ?? group;
     void handleNewThread(readNewThreadProjectRef(scopeProjectRef(target.environmentId, target.id)));
   });
+  // The switcher needs precise snooze wakes even for devices outside the current filter.
+  const snoozeWakeClock = useSnoozeWakeClock(switcherPosition ? allThreads : listedThreads);
   const {
     pinnedThreads,
     draggableThreadKeys,
@@ -1486,6 +1514,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     activeKeys,
   } = useSidebarThreads({
     projectScopeKey,
+    snoozeWakeClock,
     scopedProjectKeys,
     serverConfigs,
     connectedEnvironmentIds,
@@ -3824,6 +3853,21 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       )
     : null;
 
+  const environmentSwitcher = switcherPosition ? (
+    <SidebarEnvironmentSwitcher
+      iconOnly={iconOnly}
+      environments={environments}
+      threads={allThreads}
+      now={new Date(snoozeWakeClock).toISOString()}
+      delegatedUnderParent={delegatedUnderParent}
+      excludedEnvironmentIds={excludedEnvironmentIds}
+      machineByEnvironmentId={environmentMachineById}
+      onChange={(next) => {
+        setSearchFocused(false);
+        changeEnvironmentFilter(next);
+      }}
+    />
+  ) : null;
   const viewed = newThreadContext.activeThread ?? newThreadContext.activeDraftThread;
   const hasEnvironmentFilter = excludedEnvironmentIds.size > 0;
   const canReuseCurrentProject = shouldCreateNewThreadInCurrentProject(
@@ -3904,6 +3948,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 <SidebarProjectScopeMenu
                   triggerRef={projectScopeTriggerRef}
                   environments={environments}
+                  environmentSwitcherVisible={switcherPosition !== null}
                   excludedEnvironmentIds={excludedEnvironmentIds}
                   onChangeEnvironmentFilter={changeEnvironmentFilter}
                   scopeGroups={scopeGroups}
@@ -3934,6 +3979,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               searchHighlight={searchHighlight}
               onClearSearch={clearThreadSearch}
             />
+            {switcherPosition === "top" ? <div className="mt-1">{environmentSwitcher}</div> : null}
             {scopedProjectGroups.length > 0 && !showEmptyState ? (
               <div className="mt-1 flex px-2">
                 <SharedTooltipTrigger
@@ -4595,7 +4641,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           ) : null}
         </SidebarGroup>
       </SidebarContent>
-      <SidebarChromeFooter isElectron={isElectron} />
+      <SidebarChromeFooter
+        isElectron={isElectron}
+        environmentSwitcher={switcherPosition === "bottom" ? environmentSwitcher : null}
+      />
     </SidebarFolderDrop>
   );
 }

@@ -367,6 +367,17 @@ export const LoadBalancingWeights = Schema.Record(
 
 export const DiffColorScheme = Schema.Literals(["red-green", "blue-orange"]);
 
+export const EnvironmentSwitcherSettings = Schema.Struct({
+  enabled: Schema.Boolean,
+  iconOnly: Schema.optionalKey(Schema.Boolean),
+  position: Schema.Literals(["top", "bottom"]),
+});
+export type EnvironmentSwitcherSettings = typeof EnvironmentSwitcherSettings.Type;
+export const DEFAULT_ENVIRONMENT_SWITCHER: EnvironmentSwitcherSettings = {
+  enabled: false,
+  position: "bottom",
+};
+
 export const ChatWidth = Schema.Literals(["comfortable", "wide", "full"]);
 export type ChatWidth = typeof ChatWidth.Type;
 
@@ -644,6 +655,9 @@ export const ClientSettingsSchema = Schema.Struct({
   ),
   // When `sidebarRowLayout` last changed here or by an agent; only newer agent sets apply.
   sidebarRowLayoutSetAt: Schema.String.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
+  environmentSwitcher: EnvironmentSwitcherSettings.pipe(
+    Schema.withDecodingDefault(Effect.succeed(DEFAULT_ENVIRONMENT_SWITCHER)),
+  ),
   sidebarWorkingShelfEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   sidebarThreadGroupTint: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   sidebarProjectGroupingMode: SidebarProjectGroupingMode.pipe(

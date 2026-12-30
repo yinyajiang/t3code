@@ -370,8 +370,10 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
 
 export const SidebarChromeFooter = memo(function SidebarChromeFooter({
   isElectron,
+  environmentSwitcher,
 }: {
   isElectron: boolean;
+  environmentSwitcher?: ReactNode;
 }) {
   return (
     <SidebarFooter className="@container">
@@ -380,6 +382,7 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter({
         <SidebarProviderUpdatePill />
         <SidebarUpdateArchitectureWarning />
       </div>
+      {environmentSwitcher}
       <div className={cn(isElectron && "drag-region")}>
         <SidebarUtilityMenu />
       </div>

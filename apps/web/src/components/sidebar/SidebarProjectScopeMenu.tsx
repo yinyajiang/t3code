@@ -69,6 +69,7 @@ function ProjectScopeRowIcon(props: {
 export interface SidebarProjectScopeMenuProps {
   readonly triggerRef: RefObject<HTMLButtonElement | null>;
   readonly environments: readonly { environmentId: EnvironmentId; label: string }[];
+  readonly environmentSwitcherVisible: boolean;
   readonly excludedEnvironmentIds: ReadonlySet<EnvironmentId>;
   readonly onChangeEnvironmentFilter: (next: ReadonlySet<EnvironmentId>) => void;
   readonly scopeGroups: readonly SidebarProjectSnapshot[];
@@ -91,6 +92,7 @@ export interface SidebarProjectScopeMenuProps {
 export function SidebarProjectScopeMenu({
   triggerRef,
   environments,
+  environmentSwitcherVisible,
   excludedEnvironmentIds,
   onChangeEnvironmentFilter,
   scopeGroups,
@@ -316,7 +318,7 @@ export function SidebarProjectScopeMenu({
         ) : (
           <ListFilterIcon className="size-4" />
         )}
-        {filtered ? (
+        {filtered && !environmentSwitcherVisible ? (
           <span
             aria-hidden
             className="absolute top-1 right-1 size-1.5 rounded-full bg-warning ring-2 ring-sidebar"

@@ -206,7 +206,11 @@ function flattenChipChildren(children: ReactNode, prefix = ""): ReactNode[] {
  * A sideways-scrolling row of chips, inset from the screen edges. Uses a horizontal native List
  * because Starlight alpha.17 constrains ScrollViewContent to the viewport width.
  */
-export function ChipRow(props: { readonly children: ReactNode; readonly inset?: number }) {
+export function ChipRow(props: {
+  readonly children: ReactNode;
+  readonly inset?: number;
+  readonly inlineHeight?: number;
+}) {
   const inset = props.inset ?? 16;
   const items = flattenChipChildren(props.children);
   const entries = items.map((node, index) => ({
@@ -248,7 +252,11 @@ export function ChipRow(props: { readonly children: ReactNode; readonly inset?: 
         renderers={chipRenderers}
         estimatedItemSize={96}
         contentPadding={{ left: inset, right: inset }}
-        layout={CHIP_ROW_LAYOUT}
+        layout={
+          props.inlineHeight === undefined
+            ? CHIP_ROW_LAYOUT
+            : { flex: undefined, height: props.inlineHeight }
+        }
       />
     </ChipNodesContext.Provider>
   );

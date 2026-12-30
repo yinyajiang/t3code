@@ -1,3 +1,4 @@
+import { ENVIRONMENT_SWITCHER_POSITIONS } from "@t3tools/client-runtime/environment-switcher";
 import { backgroundCompactionDescription } from "@t3tools/client-runtime/contract-labels";
 import { T, useGT, useMessages } from "gt-react-native";
 import { Button } from "../../components/ui/Button";
@@ -15,9 +16,14 @@ import { Platform, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { supportsSharedSettingsSync } from "@t3tools/client-runtime/state/shared-settings";
+import { ListChoiceRow } from "../../components/ui/ListChoiceRow";
 import { AppText as Text } from "../../components/ui/AppText";
 import { useEnvironments } from "../../state/environments";
-import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
+import {
+  environmentSwitcherAtom,
+  mobilePreferencesAtom,
+  saveMobilePreferences,
+} from "../../state/preferences";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { SettingsSection } from "./components/SettingsSection";
@@ -280,8 +286,10 @@ export function AutoSettleSettingsRows(props: {
   );
 }
 
-export function WorkingSectionSettings() {
+export function SidebarSettingsSection() {
   const gt = useGT();
+  const m = useMessages();
+  const switcher = useAtomValue(environmentSwitcherAtom);
   const savePreferences = useAtomCommand(saveMobilePreferences);
   const preferences = useAtomValue(mobilePreferencesAtom);
   const workingShelfEnabled =
@@ -289,7 +297,39 @@ export function WorkingSectionSettings() {
 
   return (
     <View className="gap-3">
-      <SettingsSection title={gt`Sidebar`}>
+      <SettingsSection title={gt`Sidebar`} separated>
+        <SettingsSwitchRow
+          label={gt`Environment switcher`}
+          subtitle={gt`Shown only when you have multiple devices. Swipe to filter projects and threads by environment.`}
+          disabled={switcher === null}
+          value={switcher?.enabled === true}
+          onValueChange={(enabled) => {
+            if (switcher) void savePreferences({ environmentSwitcher: { ...switcher, enabled } });
+          }}
+        />
+        {switcher?.enabled ? (
+          <SettingsSwitchRow
+            label={gt`Icon only`}
+            value={switcher.iconOnly ?? false}
+            onValueChange={(iconOnly) =>
+              void savePreferences({ environmentSwitcher: { ...switcher, iconOnly } })
+            }
+          />
+        ) : null}
+        {switcher?.enabled
+          ? ENVIRONMENT_SWITCHER_POSITIONS.map(({ value, label }) => (
+              <ListChoiceRow
+                key={value}
+                label={m(label)}
+                selected={switcher.position === value}
+                onPress={() =>
+                  void savePreferences({
+                    environmentSwitcher: { ...switcher, position: value },
+                  })
+                }
+              />
+            ))
+          : null}
         <SettingsSwitchRow
           icon="bolt.circle"
           label={gt`Working section`}

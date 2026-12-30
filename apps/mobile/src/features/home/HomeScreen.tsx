@@ -31,7 +31,12 @@ import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import type { SidebarProjectGroupingMode } from "@t3tools/contracts/settings";
-import { showRepositoryOwnerAtom } from "../../state/preferences";
+import { environmentSwitcherLayout } from "@t3tools/client-runtime/environment-switcher";
+import {
+  ENVIRONMENT_SWITCHER_HEIGHT,
+  ThreadEnvironmentSwitcher,
+} from "./ThreadEnvironmentSwitcher";
+import { environmentSwitcherAtom, showRepositoryOwnerAtom } from "../../state/preferences";
 import { useAtomValue } from "@effect/atom-react";
 import {
   use,
@@ -293,7 +298,12 @@ export function HomeScreen(props: HomeScreenProps) {
   const openSwipeableRef = useRef<SwipeableMethods | null>(null);
   const homeScrollGesture = useNativeGesture();
   const insets = useSafeAreaInsets();
-  const contentTopInset = useContentTopInset();
+  const { position: switcherPosition, iconOnly } = environmentSwitcherLayout(
+    useAtomValue(environmentSwitcherAtom),
+    props.environments.length,
+  );
+  const topInset = useContentTopInset();
+  const contentTopInset = switcherPosition === "top" ? 0 : topInset;
   const emptyTopInset = useWorkspaceListEmptyTopInset();
   const fabTop = use(FabTopContext);
   const floatingTabsEnabled = useAndroidFloatingTabs();
@@ -636,7 +646,7 @@ export function HomeScreen(props: HomeScreenProps) {
       (props.projects.some((project) => project.pinnedAt != null && project.archivedAt == null) ||
         scopedProjectGroup !== null ||
         (threadListLayout.projectFolders?.length ?? 0) > 0));
-  const listPaddingBottom = Math.max(
+  const bottomClearance = Math.max(
     noticeClearance,
     Platform.OS === "ios"
       ? iosBottomClearance
@@ -644,6 +654,8 @@ export function HomeScreen(props: HomeScreenProps) {
         ? workspace.bottomClearance
         : Math.max(insets.bottom, 16, (fabTop ?? 0) + 12),
   );
+  const listPaddingBottom =
+    bottomClearance + (switcherPosition === "bottom" ? ENVIRONMENT_SWITCHER_HEIGHT : 0);
   const listMounted = hasAnyThreads && (Platform.OS !== "android" || threadListItems.length > 0);
   // Android unmounts the list for an empty search. A remount measures rows afresh, so a pixel
   // offset drifts; anchor on the row that was at the top when returning to the unfiltered list.
@@ -975,13 +987,40 @@ export function HomeScreen(props: HomeScreenProps) {
     props.projects.length,
     m,
   );
+  const switcher = switcherPosition ? (
+    <View
+      className={contentBackground}
+      style={{
+        paddingLeft: (contentSideInsets?.left ?? 0) + androidListGutter,
+        paddingRight: (contentSideInsets?.right ?? 0) + androidListGutter,
+        paddingTop: switcherPosition === "top" ? topInset : 0,
+      }}
+    >
+      <ThreadEnvironmentSwitcher
+        iconOnly={iconOnly}
+        threads={props.threads}
+        now={now}
+        environments={props.environments}
+        selected={props.selectedEnvironmentId}
+        onSelect={props.onEnvironmentChange}
+      />
+    </View>
+  ) : null;
+  const topSwitcher = switcherPosition === "top" ? switcher : null;
   const bottomNotice = (
-    <ThreadUndoNotice
-      visible={props.visible}
-      onOpenThread={props.onOpenThread}
-      onClearanceChange={setNoticeClearance}
-      selectionBar={selectionBar}
-    />
+    <>
+      {switcherPosition === "bottom" ? (
+        <View className="absolute inset-x-0" style={{ bottom: bottomClearance }}>
+          {switcher}
+        </View>
+      ) : null}
+      <ThreadUndoNotice
+        visible={props.visible}
+        onOpenThread={props.onOpenThread}
+        onClearanceChange={setNoticeClearance}
+        selectionBar={selectionBar}
+      />
+    </>
   );
 
   const recentSearchesOverlay = (
@@ -1004,6 +1043,7 @@ export function HomeScreen(props: HomeScreenProps) {
     return (
       <View className={containerClassName}>
         <ScreenContent surface={sidebarSurface ? "drawer" : "screen"}>
+          {topSwitcher}
           <View className="flex-1">
             <View
               className={cn(
@@ -1013,7 +1053,10 @@ export function HomeScreen(props: HomeScreenProps) {
               style={{
                 paddingBottom:
                   Platform.OS === "ios" ? iosBottomClearance : Math.max(insets.bottom, 24),
-                paddingTop: emptyTopInset,
+                paddingTop:
+                  switcherPosition === "top"
+                    ? Math.max(0, emptyTopInset - topInset)
+                    : emptyTopInset,
                 paddingLeft: 32 + (contentSideInsets?.left ?? 0),
                 paddingRight: 32 + (contentSideInsets?.right ?? 0),
               }}
@@ -1130,6 +1173,7 @@ export function HomeScreen(props: HomeScreenProps) {
     return (
       <View className={containerClassName}>
         <ScreenContent surface="screen">
+          {topSwitcher}
           <View className="flex-1">
             <View
               className="flex-1 items-center justify-center px-4"
@@ -1148,6 +1192,7 @@ export function HomeScreen(props: HomeScreenProps) {
   return (
     <View className={containerClassName}>
       <ScreenContent surface="screen">
+        {topSwitcher}
         <View
           ref={bindContainer}
           className={cn("flex-1", Platform.OS !== "android" && contentBackground)}

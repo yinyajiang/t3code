@@ -33,7 +33,12 @@ import type { OpenThread } from "../home/HostPressurePill";
 import type { LegendListRef } from "@legendapp/list/react-native";
 import { AnimatedLegendList } from "@legendapp/list/reanimated";
 import { THREAD_LIST_ROW_LAYOUT } from "./threadListAnimations";
-import { showRepositoryOwnerAtom } from "../../state/preferences";
+import { environmentSwitcherLayout } from "@t3tools/client-runtime/environment-switcher";
+import {
+  ENVIRONMENT_SWITCHER_HEIGHT,
+  ThreadEnvironmentSwitcher,
+} from "../home/ThreadEnvironmentSwitcher";
+import { environmentSwitcherAtom, showRepositoryOwnerAtom } from "../../state/preferences";
 import { useAtomValue } from "@effect/atom-react";
 import { use, useMemo, useRef, useState } from "react";
 import { Platform, StyleSheet, View } from "react-native";
@@ -466,8 +471,13 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
         ]
       : threadListItems;
   const listItems: readonly SidebarListItem[] = insertThreadListShelfSpacer(baseListItems);
-  const iosListPaddingBottom = Math.max(noticeClearance, Math.max(insets.bottom, 16) + 16);
-  const androidListPaddingBottom = Math.max(
+  const { position: switcherPosition, iconOnly } = environmentSwitcherLayout(
+    useAtomValue(environmentSwitcherAtom),
+    environments.length,
+  );
+  const switcherHeight = switcherPosition === "bottom" ? ENVIRONMENT_SWITCHER_HEIGHT : 0;
+  const iosBottom = Math.max(noticeClearance, Math.max(insets.bottom, 16) + 16);
+  const androidBottom = Math.max(
     // The list ends this inset above the bottom the notice measures from.
     noticeClearance - insets.bottom,
     floatingTabsEnabled
@@ -475,6 +485,8 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
           insets.bottom + FLOATING_TABS.bottom + FLOATING_TABS.edge + fabSize) - insets.bottom
       : 16,
   );
+  const androidListPaddingBottom = androidBottom + switcherHeight;
+  const iosListPaddingBottom = iosBottom + switcherHeight;
   const shelfAnchor = useThreadListShelfAnchor({
     listRef,
     listMounted: Platform.OS === "ios" || listItems.length > 0,
@@ -889,6 +901,16 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     </View>
   );
 
+  const switcher = switcherPosition ? (
+    <ThreadEnvironmentSwitcher
+      iconOnly={iconOnly}
+      threads={launchingThreads}
+      now={now}
+      environments={environments}
+      selected={options.selectedEnvironmentId}
+      onSelect={setSelectedEnvironmentId}
+    />
+  ) : null;
   const recentSearchesOverlay = (
     <RecentSearchList
       active={searchActive && !searching}
@@ -933,7 +955,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
                   styles.threadListContent,
                   {
                     paddingBottom: iosListPaddingBottom,
-                    paddingTop: 6,
+                    paddingTop: 6 + (switcherPosition === "top" ? ENVIRONMENT_SWITCHER_HEIGHT : 0),
                   },
                 ]}
                 keyboardDismissMode="on-drag"
@@ -947,6 +969,14 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
               />
             </GestureDetector>
           </SwipeableScrollGateProvider>
+          {switcherPosition ? (
+            <View
+              className="absolute inset-x-0 bg-drawer"
+              style={switcherPosition === "top" ? { top: barInset } : { bottom: iosBottom }}
+            >
+              {switcher}
+            </View>
+          ) : null}
           {recentSearchesOverlay}
           <ThreadUndoNotice
             visible={props.visible}
@@ -974,6 +1004,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
           overflow: "hidden",
         }}
       >
+        {switcherPosition === "top" ? switcher : null}
         {listItems.length === 0 ? (
           <View className="flex-1 items-center justify-center">{listEmpty}</View>
         ) : (
@@ -1012,6 +1043,14 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             </GestureDetector>
           </SwipeableScrollGateProvider>
         )}
+        {switcherPosition === "bottom" ? (
+          <View
+            className="absolute inset-x-0 bg-drawer"
+            style={{ bottom: androidBottom + insets.bottom }}
+          >
+            {switcher}
+          </View>
+        ) : null}
         {recentSearchesOverlay}
       </View>
       {header}
