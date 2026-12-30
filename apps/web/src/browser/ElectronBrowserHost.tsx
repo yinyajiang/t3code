@@ -6,6 +6,10 @@ import { FILL_PREVIEW_VIEWPORT } from "@t3tools/contracts/preview";
 import { useAtomValue } from "@effect/atom-react";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { type ComponentProps, useState } from "react";
+import { createPortal } from "react-dom";
+import { OwnerWindowContext } from "~/lib/ownerWindow";
+import { PortalContainerContext } from "~/components/ui/portal-container";
+import { type BrowserPopout, useBrowserPopouts } from "./browserPopouts";
 
 import { primaryEnvironmentIdAtom } from "~/state/primaryEnvironment";
 
@@ -13,6 +17,7 @@ import { isElectron } from "~/env";
 import { useClientSettingsHydrated } from "~/hooks/useSettings";
 import { useDesktopHostedPreviewSessions } from "~/components/preview/usePreviewSession";
 import {
+  previewNavStatus,
   readActivePreviewSessions,
   type ThreadPreviewState,
   useActivePreviewSessions,
@@ -48,9 +53,7 @@ function hostedBrowserSessions(
             threadRef,
             snapshot,
             runtimeTabId: previewRuntimeTabId(threadRef, previewState.serverEpoch, snapshot.tabId),
-            pictureInPicture:
-              previewState.desktopByTabId[snapshot.tabId]?.pictureInPicture ?? false,
-            zoomFactor: previewState.desktopByTabId[snapshot.tabId]?.zoomFactor ?? 1,
+            desktop: previewState.desktopByTabId[snapshot.tabId] ?? null,
           }))
       : [];
   });
@@ -133,23 +136,27 @@ export function ElectronBrowserHost() {
   const primaryEnvironmentId = useAtomValue(primaryEnvironmentIdAtom);
   useDesktopHostedPreviewSessions(primaryEnvironmentId);
   const sessions = hostedBrowserSessions(previewByThreadKey, primaryEnvironmentId);
+  const windows = useBrowserPopouts((state) => state.windows);
 
   if (!isElectron) return null;
   return (
     <div className="contents" data-electron-browser-host>
-      {sessions.map(({ threadRef, snapshot, runtimeTabId, pictureInPicture, zoomFactor }) => {
-        const url = snapshot.navStatus._tag === "Idle" ? null : snapshot.navStatus.url;
+      {sessions.map(({ threadRef, snapshot, runtimeTabId, desktop }) => {
+        const popup = windows.get(runtimeTabId);
+        const nav = popup ? previewNavStatus(snapshot, desktop) : snapshot.navStatus;
+        const url = nav._tag === "Idle" ? null : nav.url;
         return (
           <AuthorizedBrowserWebview
             key={runtimeTabId}
+            popup={popup}
             threadRef={threadRef}
             tabId={snapshot.tabId}
             runtimeTabId={runtimeTabId}
             initialUrl={url}
             viewport={snapshot.viewport ?? FILL_PREVIEW_VIEWPORT}
-            pictureInPicture={pictureInPicture}
+            pictureInPicture={desktop?.pictureInPicture ?? false}
             profileId={snapshot.profileId}
-            zoomFactor={zoomFactor}
+            zoomFactor={desktop?.zoomFactor ?? 1}
             serverDriven={snapshot.runtime === "server"}
             {...(snapshot.runtime === "server"
               ? {
@@ -166,13 +173,29 @@ export function ElectronBrowserHost() {
   );
 }
 
-function AuthorizedBrowserWebview(props: ComponentProps<typeof HostedBrowserWebview>) {
+function AuthorizedBrowserWebview({
+  popup,
+  ...props
+}: ComponentProps<typeof HostedBrowserWebview> & { readonly popup: BrowserPopout | undefined }) {
   const canOperatePreview = useEnvironmentScope(
     props.threadRef.environmentId,
     AuthPreviewOperateScope,
   );
   const profileId = useTabProfileId(props.profileId);
-  return canOperatePreview ? <HostedBrowserWebview {...props} profileId={profileId} /> : null;
+  if (!canOperatePreview || popup?.view.closed) return null;
+  const guest = <HostedBrowserWebview {...props} profileId={profileId} />;
+  return popup
+    ? createPortal(
+        <OwnerWindowContext value={popup.view}>
+          <PortalContainerContext value={popup.popups}>
+            <div className="contents" data-electron-browser-host>
+              {guest}
+            </div>
+          </PortalContainerContext>
+        </OwnerWindowContext>,
+        popup.panel,
+      )
+    : guest;
 }
 
 // Latch after hydration: Electron fixes the partition when the guest attaches.

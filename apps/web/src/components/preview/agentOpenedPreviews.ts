@@ -12,6 +12,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import type * as Atom from "effect/reactivity/Atom";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 
+import { browserPopoutFor } from "../../browser/browserPopouts";
 import { getClientSettings } from "../../hooks/useSettings";
 import {
   browserMiniPlayerSource,
@@ -22,6 +23,7 @@ import {
 } from "../../previewMiniPlayerStore";
 import {
   previewNavStatus,
+  readThreadPreviewState,
   previewStateAtom,
   previewThreadRefsAtom,
   setActivePreviewTab,
@@ -55,6 +57,15 @@ export function revealServerTabs(
   for (const session of sessions) {
     const force = session.revealRequest?.force === true;
     if (!options.autoShowFloatingPreview && !force) continue;
+    const popup = browserPopoutFor(
+      threadRef,
+      readThreadPreviewState(threadRef).serverEpoch,
+      session.tabId,
+    );
+    if (popup) {
+      if (force) void window.desktopBridge?.revealThreadPopout(popup.name);
+      continue;
+    }
     if (hostRef !== threadRef) {
       // The host's panel cannot hold another thread's browser, so the tab floats over its chat.
       usePreviewMiniPlayerStore
@@ -83,11 +94,16 @@ export const isHiddenFromPanel = (
 
 /** The tab the browser shortcut opens: never one an agent keeps in the background or one closing. */
 export function panelBrowserTabId(
+  threadRef: ScopedThreadRef,
   state: ThreadPreviewState,
   panelTabId: string | null,
 ): string | null {
   const shown = (session: PreviewSessionSnapshot | undefined) =>
-    session && !isHiddenFromPanel(session, state.closingTabIds) ? session : undefined;
+    session &&
+    !isHiddenFromPanel(session, state.closingTabIds) &&
+    !browserPopoutFor(threadRef, state.serverEpoch, session.tabId)
+      ? session
+      : undefined;
   return (
     shown(state.activeTabId ? state.sessions[state.activeTabId] : undefined)?.tabId ??
     shown(panelTabId ? state.sessions[panelTabId] : undefined)?.tabId ??
@@ -107,11 +123,17 @@ export function followPreviewSessions(
   previous?: ThreadPreviewState,
 ): void {
   if (readEnvironmentSupportsServerBrowser(threadRef.environmentId) && !state.listLoaded) return;
-  const sessions = Object.values(state.sessions);
+  const detached = (id: string) => browserPopoutFor(threadRef, state.serverEpoch, id);
+  const sessions = Object.values(state.sessions).filter((session) => !detached(session.tabId));
   // A closed popup returns to the tab that opened it, while that tab is still open.
   const openerTabIds = new Map<string, string>();
   for (const closed of Object.values(previous?.sessions ?? {})) {
-    if (closed.openerTabId && !state.sessions[closed.tabId] && state.sessions[closed.openerTabId])
+    if (
+      closed.openerTabId &&
+      !detached(closed.openerTabId) &&
+      !state.sessions[closed.tabId] &&
+      state.sessions[closed.openerTabId]
+    )
       openerTabIds.set(closed.tabId, closed.openerTabId);
   }
   const panelSurface = selectActiveRightPanelSurface(
@@ -145,7 +167,7 @@ export function followPreviewSessions(
     if (source?.kind !== "browser") continue;
     if (previewMiniPlayerSourceThreadRef(floatRef, source).threadId !== threadRef.threadId)
       continue;
-    if (state.sessions[source.tabId]) continue;
+    if (state.sessions[source.tabId] && !detached(source.tabId)) continue;
     const openerTabId = openerTabIds.get(source.tabId);
     if (openerTabId)
       miniPlayer.open(floatRef, browserMiniPlayerSource(openerTabId, source.threadId));

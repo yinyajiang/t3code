@@ -51,6 +51,7 @@ interface Props {
   deviceToolbarVisible: boolean;
   onToggleDeviceToolbar: () => void;
   nativePictureInPicture: boolean;
+  onOpenWindow?: (() => void) | undefined;
   profileLabel: ReactNode;
   findShortcutLabel?: string | null;
   move?: { readonly label: string; readonly onMove: () => void };
@@ -86,6 +87,7 @@ export function PreviewMoreMenu({
   deviceToolbarVisible,
   onToggleDeviceToolbar,
   nativePictureInPicture,
+  onOpenWindow,
   profileLabel,
   findShortcutLabel,
   move,
@@ -117,6 +119,11 @@ export function PreviewMoreMenu({
             {nativePictureInPicture
               ? gt`Close separate preview window`
               : gt`Open separate preview window`}
+          </MenuItem>
+        ) : null}
+        {onOpenWindow ? (
+          <MenuItem onClick={onOpenWindow} disabled={disabled}>
+            <T>Open in separate window</T>
           </MenuItem>
         ) : null}
         {move ? <MenuItem onClick={move.onMove}>{move.label}</MenuItem> : null}

@@ -449,6 +449,11 @@ export interface ChatComposerHandle {
     files: File[],
     options?: { readonly focus?: boolean; readonly reservedDraftKey?: string },
   ) => Promise<boolean> | null;
+  sendPreviewAnnotationToThread: (
+    threadRef: ScopedThreadRef,
+    annotation: PreviewAnnotationPayload,
+    image: ComposerImageAttachment | null,
+  ) => void;
   getAttachmentTargetKey: () => string;
   /** The largest such file `threadRef`'s composer stages, or why it can't; null for another thread. */
   attachmentLimitFor: (
@@ -643,6 +648,10 @@ export interface ChatComposerProps {
     e?: { preventDefault: () => void },
     dispatchMode?: ComposerDispatchMode,
     submissionIntent?: ComposerSubmissionIntent,
+    directAnnotation?: {
+      annotation: PreviewAnnotationPayload;
+      image: ComposerImageAttachment | null;
+    },
   ) => void;
   onSteerNextQueuedMessage: () => boolean;
   /** Queued messages, or background work the thread waits on. */
@@ -4705,6 +4714,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           return staged > 0;
         });
       },
+      sendPreviewAnnotationToThread: (threadRef, annotation, image) => {
+        if (composerBelongsToThread(threadRef))
+          onSend(undefined, "auto", "foreground", { annotation, image });
+      },
       getAttachmentTargetKey: () => attachmentTargetKeyRef.current,
       attachmentLimitFor: (threadRef, file) => {
         if (!composerBelongsToThread(threadRef)) return null;
@@ -4990,6 +5003,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     [
       activeThread,
       activeThreadId,
+      onSend,
       addComposerAttachments,
       stageComposerAttachments,
       fileStagingLimit,

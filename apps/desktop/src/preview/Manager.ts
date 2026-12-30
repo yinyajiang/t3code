@@ -369,6 +369,11 @@ interface FrameCaptureSession {
   readonly lastPictureInPictureFingerprint: string | null;
 }
 
+export interface BrowserPopout {
+  readonly name: string;
+  readonly window: BrowserWindow;
+}
+
 interface PictureInPictureSession {
   readonly window: BrowserWindow;
   readonly webContentsId: number;
@@ -637,6 +642,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
   const displayMediaHandlerSessions = new WeakSet<Session>();
   let frameCaptureWindowOpen = true;
   let currentMainWindow: BrowserWindow | undefined;
+  let browserHosts: WeakMap<Electron.WebContents, BrowserPopout> | undefined;
   /** Guests this window's toolbar, shortcut or mouse buttons are leaving, until the navigation starts or the page blocks it. */
   const leavingGuests = new Set<number>();
   let mainWindowCleanupFiber: Fiber.Fiber<void, never> | undefined;
@@ -1240,6 +1246,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
   const attachListeners = Effect.fn("PreviewManager.attachListeners")(function* (
     tabId: string,
     wc: Electron.WebContents,
+    popout: BrowserPopout | undefined,
   ) {
     const scope = yield* Scope.fork(parentScope, "sequential");
     const attachmentId = Symbol();
@@ -1344,7 +1351,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
               detail: m(msg("Changes you made may not be saved.")),
             },
             // A box owned by the host window took no mouse input on Windows.
-            hostPlatform === "win32" ? undefined : currentMainWindow,
+            hostPlatform === "win32" ? undefined : (popout?.window ?? currentMainWindow),
           )
           .pipe(
             Effect.map((response) => response === 0),
@@ -1630,7 +1637,14 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
       contents.setIgnoreMenuShortcuts(
         !(
           isPreviewEditingShortcut(input, hostPlatform) ||
-          isPreviewSettingsShortcut(input, hostPlatform)
+          isPreviewSettingsShortcut(input, hostPlatform) ||
+          (popout &&
+            hostPlatform === "darwin" &&
+            input.meta &&
+            input.control &&
+            !input.shift &&
+            !input.alt &&
+            (input.key.toLowerCase() === "f" || input.code === "KeyF"))
         ) || !holdsKeyboardFocus(contents),
       );
     };
@@ -1652,18 +1666,33 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
         keys.altKey &&
         /^(?:[^a-zA-Z0-9]|Dead)$/u.test(keys.key)
       ) &&
-      forwardedShortcuts.find(({ shortcut }) =>
-        matchesKeybindingShortcut(
-          keys,
-          shortcut,
-          hostPlatform === "darwin" ? "MacIntel" : hostPlatform,
-          undefined,
-          allowDottedIFallback,
-        ),
+      forwardedShortcuts.find(
+        ({ command, shortcut }) =>
+          (!popout || command === "rightPanel.close" || command.startsWith("preview.")) &&
+          matchesKeybindingShortcut(
+            keys,
+            shortcut,
+            hostPlatform === "darwin" ? "MacIntel" : hostPlatform,
+            undefined,
+            allowDottedIFallback,
+          ),
       );
     const findForwardedShortcut = (keys: Parameters<typeof matchesKeybindingShortcut>[0]) =>
       matchForwardedShortcut(keys, false) ??
       (keys.key.toLowerCase() === "i\u0307" ? matchForwardedShortcut(keys, true) : undefined);
+    const forwardShortcut = (
+      host: Electron.WebContents,
+      command: PreviewForwardedShortcut["command"],
+    ) => {
+      if (!popout) {
+        host.send(MENU_ACTION_CHANNEL, command);
+      } else if (command === "rightPanel.close") {
+        popout.window.close();
+      } else {
+        // The main renderer draws the toolbar in the child window.
+        currentMainWindow?.webContents.send(MENU_ACTION_CHANNEL, `${popout.name}:${command}`);
+      }
+    };
     const beforeInput = (event: Electron.Event, input: Electron.Input): void => {
       syncMenuShortcuts(wc, input);
       const host = wc.hostWebContents;
@@ -1681,6 +1710,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
           shiftKey: input.shift,
           altKey: input.alt,
         });
+      const owner = popout?.window ?? currentMainWindow;
       if (
         hostPlatform !== "darwin" &&
         input.type === "keyDown" &&
@@ -1689,13 +1719,13 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
         !input.meta &&
         !input.shift &&
         !input.alt &&
-        currentMainWindow &&
-        host === currentMainWindow.webContents &&
+        owner &&
+        host === owner.webContents &&
         holdsKeyboardFocus(wc) &&
-        (input.isAutoRepeat || !forwarded || currentMainWindow.isFullScreen())
+        (input.isAutoRepeat || !forwarded || owner.isFullScreen())
       ) {
         event.preventDefault();
-        if (!input.isAutoRepeat) currentMainWindow.setFullScreen(!currentMainWindow.isFullScreen());
+        if (!input.isAutoRepeat) owner.setFullScreen(!owner.isFullScreen());
         return;
       }
       if (forwarded && host) {
@@ -1714,7 +1744,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
             // DOM focus in the renderer cannot by itself release the guest's native keyboard focus.
             host.focus();
           }
-          host.send(MENU_ACTION_CHANNEL, forwarded.command);
+          forwardShortcut(host, forwarded.command);
         }
         return;
       }
@@ -1741,7 +1771,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
       if (Option.isNone(keys)) return;
       const forwarded = findForwardedShortcut(keys.value);
       if (!forwarded || !PAGE_FIRST_FORWARDED_COMMANDS.has(forwarded.command)) return;
-      host.send(MENU_ACTION_CHANNEL, forwarded.command);
+      forwardShortcut(host, forwarded.command);
     };
     yield* Scope.addFinalizer(
       scope,
@@ -1838,6 +1868,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
 
   const setMainWindow = Effect.fn("PreviewManager.setMainWindow")(function* (
     window: BrowserWindow,
+    popouts?: WeakMap<Electron.WebContents, BrowserPopout>,
   ) {
     if (mainWindowCleanupFiber) {
       yield* Fiber.join(mainWindowCleanupFiber);
@@ -1852,10 +1883,12 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
         }
         yield* Ref.set(mainWindowRef, Option.some(window));
         currentMainWindow = window;
+        browserHosts = popouts;
         frameCaptureWindowOpen = true;
         window.once("closed", () => {
           if (currentMainWindow !== window) return;
           currentMainWindow = undefined;
+          browserHosts = undefined;
           frameCaptureWindowOpen = false;
           mainWindowCleanupFiber = runFork(
             Effect.all([closeAllPictureInPicture(), stopAllRecordings()], {
@@ -2016,11 +2049,15 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     }
     const wc = webContents.fromId(webContentsId);
     const mainWindow = yield* Ref.get(mainWindowRef);
+    if (!wc || wc.isDestroyed() || wc.getType() !== "webview") {
+      return yield* new PreviewWebContentsNotFoundError({ tabId, webContentsId });
+    }
+    const host = wc.hostWebContents;
+    const popout = host ? browserHosts?.get(host) : undefined;
     if (
-      !wc ||
-      wc.isDestroyed() ||
-      wc.getType() !== "webview" ||
-      (Option.isSome(mainWindow) && wc.hostWebContents !== mainWindow.value.webContents)
+      Option.isSome(mainWindow) &&
+      host !== mainWindow.value.webContents &&
+      (!popout || popout.window.isDestroyed())
     ) {
       return yield* new PreviewWebContentsNotFoundError({ tabId, webContentsId });
     }
@@ -2069,7 +2106,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     yield* attempt({ operation: "registerWebview.restoreAudioMuted", tabId, webContentsId }, () =>
       wc.setAudioMuted(isTabAudioMuted(currentTab)),
     );
-    yield* attachListeners(tabId, wc);
+    yield* attachListeners(tabId, wc, popout);
     const readAudible = attempt(
       { operation: "registerWebview.readAudible", tabId, webContentsId },
       () => wc.isCurrentlyAudible(),
@@ -3602,7 +3639,8 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
           }),
         );
         const wc = yield* requireWebContents(tabId);
-        const requestWebContents = wc.hostWebContents;
+        // Pop-out recording runs in the same renderer that installed the capture trigger.
+        const requestWebContents = currentMainWindow?.webContents ?? wc.hostWebContents;
         if (requestWebContents === null) {
           return yield* new PreviewMainWindowClosedError({ tabId });
         }
@@ -4169,7 +4207,10 @@ export type PreviewManagerError = typeof PreviewManagerError.Type;
 export class PreviewManager extends Context.Service<
   PreviewManager,
   {
-    readonly setMainWindow: (window: BrowserWindow) => Effect.Effect<void, PreviewManagerError>;
+    readonly setMainWindow: (
+      window: BrowserWindow,
+      popouts?: WeakMap<Electron.WebContents, BrowserPopout>,
+    ) => Effect.Effect<void, PreviewManagerError>;
     readonly setForwardedShortcuts: (
       shortcuts: ReadonlyArray<PreviewForwardedShortcut>,
     ) => Effect.Effect<void>;

@@ -232,6 +232,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
       activeThreadRef,
     );
     const tabId = panelBrowserTabId(
+      activeThreadRef,
       readThreadPreviewState(activeThreadRef),
       panelSurface?.kind === "preview" ? panelSurface.resourceId : null,
     );

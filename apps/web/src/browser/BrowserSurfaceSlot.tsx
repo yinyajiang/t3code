@@ -7,6 +7,7 @@ import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from "../components/ui/e
 import { useOwnerWindow } from "../lib/ownerWindow";
 import { useReturnToMainWindow } from "../threadPopoutActions";
 
+import { useBrowserPopouts } from "./browserPopouts";
 import { connectBrowserSurfaceFocus } from "./browserSurfaceFocus";
 import {
   acquireBrowserSurface,
@@ -28,13 +29,14 @@ interface BrowserSurfaceSlotProps {
 }
 
 /**
- * Where a desktop-hosted browser page shows. The page is a webview in the main window, and
- * Electron destroys a webview that moves to another document, so a thread pop-out offers the
- * way back to it instead. Only that explicit action moves the thread.
+ * A thread pop-out cannot host a webview. A standalone browser creates its own guest.
  */
 export function BrowserSurfaceSlot(props: BrowserSurfaceSlotProps) {
-  return useOwnerWindow() === window ? (
-    <MainWindowBrowserSurfaceSlot {...props} />
+  const view = useOwnerWindow();
+  const popup = useBrowserPopouts((state) => state.windows.get(props.tabId));
+  if (popup && popup.view !== view) return null;
+  return view === window || popup ? (
+    <HostedBrowserSurfaceSlot {...props} />
   ) : (
     <BrowserInMainWindow className={props.className} />
   );
@@ -58,7 +60,7 @@ function BrowserInMainWindow({ className }: { readonly className?: string | unde
   );
 }
 
-function MainWindowBrowserSurfaceSlot(props: BrowserSurfaceSlotProps) {
+function HostedBrowserSurfaceSlot(props: BrowserSurfaceSlotProps) {
   const {
     tabId,
     visible,
@@ -78,6 +80,7 @@ function MainWindowBrowserSurfaceSlot(props: BrowserSurfaceSlotProps) {
 
   // The lease lives as long as this element for one tab, so the ref callback owns it.
   const attachSurface = (element: HTMLDivElement) => {
+    const view = element.ownerDocument.defaultView ?? window;
     let lease = acquireBrowserSurface(tabId, fitSourceContent);
     // The webview lives in a fixed layer outside the slot, so a sheet's stacking context would cover
     // it. Lift it above the sheet, and its overlays with it, since they cannot leave the sheet's context.
@@ -124,10 +127,10 @@ function MainWindowBrowserSurfaceSlot(props: BrowserSurfaceSlotProps) {
     const panel = element.closest('[data-preview-panel-mode="inline"]');
     if (panel) observed.push(panel);
     // Sidebar width changes move the slot without changing its size or column offset.
-    observed.push(...document.querySelectorAll('[data-slot="sidebar-gap"]'));
+    observed.push(...element.ownerDocument.querySelectorAll('[data-slot="sidebar-gap"]'));
     const stopObserving = observeResize(observed, update);
-    window.addEventListener("resize", update);
-    window.addEventListener("scroll", update, true);
+    view.addEventListener("resize", update);
+    view.addEventListener("scroll", update, true);
     // A sheet slides in with a transform, which moves the slot without resizing anything.
     sheet?.addEventListener("transitionend", update);
     const disconnectFocus = connectBrowserSurfaceFocus(element, tabId);
@@ -135,8 +138,8 @@ function MainWindowBrowserSurfaceSlot(props: BrowserSurfaceSlotProps) {
       stopObserving();
       disconnectFocus();
       sheet?.removeEventListener("transitionend", update);
-      window.removeEventListener("resize", update);
-      window.removeEventListener("scroll", update, true);
+      view.removeEventListener("resize", update);
+      view.removeEventListener("scroll", update, true);
       if (updateRef.current === update) updateRef.current = null;
       lease.release();
     };

@@ -7,6 +7,8 @@ import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { describe, expect, it, vi } from "vite-plus/test";
 
+import { type BrowserPopout, useBrowserPopouts } from "../../browser/browserPopouts";
+import { previewRuntimeTabId } from "../../browser/previewRuntimeTabId";
 import { browserMiniPlayerSource, usePreviewMiniPlayerStore } from "../../previewMiniPlayerStore";
 import {
   __testing as previewStateTesting,
@@ -283,6 +285,27 @@ describe("followPreviewSessions", () => {
     expect(browserTabs()).toEqual(["browser:tab_a"]);
   });
 
+  it("keeps a standalone page out of the panel and shortcut until its session ends", () => {
+    setup();
+    const tabId = "tab_a";
+    const state = { ...previewState([snapshot(tabId), snapshot("tab_b")]), activeTabId: tabId };
+    const runtimeTabId = previewRuntimeTabId(ref, state.serverEpoch, tabId);
+    const popup = { threadRef: ref, tabId, runtimeTabId } as BrowserPopout;
+    useBrowserPopouts.setState({ windows: new Map([[runtimeTabId, popup]]) });
+    try {
+      followPreviewSessions(ref, state);
+      expect(browserTabs()).toEqual(["browser:tab_b"]);
+      expect(panelBrowserTabId(ref, state, tabId)).toBe("tab_b");
+      revealServerTabs(ref, [snapshot(tabId)], floating);
+      expect(miniPlayerSource()).toBeUndefined();
+      // A restarted server can reuse the same tab id.
+      followPreviewSessions(ref, { ...state, serverEpoch: "next" });
+      expect(browserTabs()).toContain("browser:tab_a");
+    } finally {
+      useBrowserPopouts.setState({ windows: new Map() });
+    }
+  });
+
   it("waits for the first server list before treating missing sessions as closed", () => {
     setup();
     useRightPanelStore.getState().openBrowser(ref, "tab_a");
@@ -336,6 +359,7 @@ describe("followPreviewSessions", () => {
       closing: string[] = [],
     ) =>
       panelBrowserTabId(
+        ref,
         { ...previewState(sessions), activeTabId, closingTabIds: new Set(closing) },
         panelTabId,
       );

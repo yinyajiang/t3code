@@ -93,6 +93,7 @@ import { BrowserDeviceToolbar } from "~/browser/BrowserDeviceToolbar";
 import { lockedViewportAspectRatio } from "~/browser/browserDeviceToolbarState";
 import { BROWSER_DEVICE_TOOLBAR_HEIGHT } from "~/browser/browserViewportLayout";
 import { useBrowserLayoutZoomFactor } from "~/browser/useBrowserLayoutZoomFactor";
+import { openBrowserPopout, useBrowserPopouts } from "~/browser/browserPopouts";
 import { previewRuntimeTabId } from "~/browser/previewRuntimeTabId";
 import { isBrowserSettingsReadError } from "~/browser/openFileInPreview";
 import { PreviewFileNotShown, PreviewUnreachable } from "./PreviewUnreachable";
@@ -187,22 +188,22 @@ function ServerTabFileNotShown(props: {
   );
 }
 
-function focusPreviewWebview(runtimeTabId: string) {
-  document
+function focusPreviewWebview(doc: Document, runtimeTabId: string) {
+  doc
     .querySelector<HTMLElement>(`[data-preview-viewport="${CSS.escape(runtimeTabId)}"] webview`)
     ?.focus();
 }
 
-function focusPreviewPage(runtimeTabId: string) {
-  const active = document.activeElement;
+function focusPreviewPage(doc: Document, runtimeTabId: string) {
+  const active = doc.activeElement;
   if (
     active &&
-    active !== document.body &&
+    active !== doc.body &&
     !active.closest("[data-preview-panel-mode], [data-browser-surface-overlay]")
   ) {
     return;
   }
-  focusPreviewWebview(runtimeTabId);
+  focusPreviewWebview(doc, runtimeTabId);
 }
 
 export function PreviewView({
@@ -247,10 +248,17 @@ export function PreviewView({
 
   usePreviewSession(threadRef);
 
-  const tabId = requestedTabId ?? previewState.activeTabId;
-  const runtimeTabId = tabId
-    ? previewRuntimeTabId(threadRef, previewState.serverEpoch, tabId)
+  const view = useOwnerWindow();
+  const candidate = requestedTabId ?? previewState.activeTabId;
+  const candidateId = candidate
+    ? previewRuntimeTabId(threadRef, previewState.serverEpoch, candidate)
     : null;
+  const popout = useBrowserPopouts((state) =>
+    candidateId ? state.windows.get(candidateId) : undefined,
+  );
+  const standalone = popout?.view === view;
+  const tabId = popout && !standalone ? null : candidate;
+  const runtimeTabId = tabId ? candidateId : null;
   if (find !== null && find.tabId !== runtimeTabId) setFind(null);
   const recordingRuntimeTabId =
     tabId && runtimeTabId
@@ -354,7 +362,8 @@ export function PreviewView({
       rememberPreviewUrl(threadRef, resolvedUrl);
       // A clicked card unmounts and focus recovery lands in the address field, so there a
       // focused field does not mean the user is typing.
-      if (!keepEditableFocus || !isEditableFocused()) focusPreviewPage(runtimeTabId);
+      if (!keepEditableFocus || !isEditableFocused(view.document.activeElement))
+        focusPreviewPage(view.document, runtimeTabId);
       return activeProfileId;
     }
     const openPanel = startPanelOpen();
@@ -478,7 +487,7 @@ export function PreviewView({
   // Otherwise focus falls to the body and the next find shortcut misses the preview.
   const closeFind = () => {
     setFind(null);
-    if (runtimeTabId) focusPreviewPage(runtimeTabId);
+    if (runtimeTabId) focusPreviewPage(view.document, runtimeTabId);
   };
 
   const handleZoomIn = () => {
@@ -547,6 +556,11 @@ export function PreviewView({
         ? gt`Open in the environment's browser`
         : gt`Open in ${{ environment: environmentLabel }}'s browser`
       : gt`Open on this computer`;
+  const handleOpenWindow = async () => {
+    if (!tabId || !runtimeTabId) return;
+    const opened = await openBrowserPopout(threadRef, tabId, runtimeTabId, closePreview);
+    if (!opened) toastManager.add({ type: "error", title: gt`Unable to open browser window` });
+  };
   const handleMoveTab = async () => {
     if (!moveTarget || !tabId || !snapshot) return;
     const openPanel = startPanelOpen();
@@ -850,8 +864,7 @@ export function PreviewView({
       return;
     }
     // Capture app focus before main moves it into guest webContents.
-    const previouslyFocused =
-      typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null;
+    const previouslyFocused = view.document.activeElement as HTMLElement | null;
     const pickRequest = { cancelled: false };
     let submitted = false;
     pickActiveRef.current = pickRequest;
@@ -892,7 +905,7 @@ export function PreviewView({
       if (pickRequest.cancelled) return;
       // Main's WebContents.focus() cannot move the embedder's DOM focus into a guest, so key
       // presses would stay in the app; only focusing the <webview> element hands them to the page.
-      focusPreviewWebview(runtimeTabId);
+      focusPreviewWebview(view.document, runtimeTabId);
       const result = await bridge.pickElement(runtimeTabId, voice);
       if (!result || pickRequest.cancelled) return;
       // The accepted pick must survive further clicks, tab changes, and unmount; stop cancellation here.
@@ -967,7 +980,6 @@ export function PreviewView({
   }, [runtimeTabId]);
 
   // Subscribe only while visible; ChatView always owns URL-aware toggle-panel handling.
-  const view = useOwnerWindow();
   const onPreviewAction = useEffectEvent(
     (action: Parameters<Parameters<typeof subscribePreviewAction>[0]>[0]) => {
       switch (action) {
@@ -1005,21 +1017,24 @@ export function PreviewView({
     if (!visible) return;
     const unsubscribeAction = subscribePreviewAction((action) => onPreviewAction(action), view);
     // A focused page swallows its own keydowns, so the desktop forwards these
-    // shortcuts from the guest as menu actions instead. The guest is in the main window.
-    const unsubscribeMenu = (view === window ? window.desktopBridge : undefined)?.onMenuAction(
-      (action) => {
-        if (action === "preview.focusUrl") onPreviewAction("focus-url");
-        if (action === "preview.zoomIn") onPreviewAction("zoom-in");
-        if (action === "preview.zoomOut") onPreviewAction("zoom-out");
-        if (action === "preview.resetZoom") onPreviewAction("reset-zoom");
-        if (action === "preview.find") onPreviewAction("find");
-      },
-    );
+    // shortcuts as menu actions to the main renderer, scoped to the guest's window.
+    const prefix = standalone ? `${popout.name}:` : "";
+    const unsubscribeMenu = (
+      view === window || standalone ? window.desktopBridge : undefined
+    )?.onMenuAction((message) => {
+      if (!message.startsWith(prefix)) return;
+      const action = message.slice(prefix.length);
+      if (action === "preview.focusUrl") onPreviewAction("focus-url");
+      if (action === "preview.zoomIn") onPreviewAction("zoom-in");
+      if (action === "preview.zoomOut") onPreviewAction("zoom-out");
+      if (action === "preview.resetZoom") onPreviewAction("reset-zoom");
+      if (action === "preview.find") onPreviewAction("find");
+    });
     return () => {
       unsubscribeAction();
       unsubscribeMenu?.();
     };
-  }, [visible, view]);
+  }, [visible, view, standalone, popout]);
 
   const desktopSlotShown = Boolean(
     runtimeTabId && snapshot && !isServerTab && !showEmptyState && previewBridge,
@@ -1081,7 +1096,9 @@ export function PreviewView({
         captureDisabled={recordingRuntimeTabId === null && (!desktopOverlay || isUnreachable)}
         recording={recordingRuntimeTabId !== null}
         onPictureInPicture={
-          tabId && (isServerTab || previewBridge) ? handlePictureInPicture : undefined
+          !standalone && tabId && (isServerTab || previewBridge)
+            ? handlePictureInPicture
+            : undefined
         }
         pictureInPictureDisabled={
           showEmptyState || isUnreachable || (!isServerTab && !desktopOverlay?.hasWebContents)
@@ -1120,6 +1137,16 @@ export function PreviewView({
                 (serverOwnsRendering || (desktopOverlay?.hasWebContents ?? false))
               }
               actions={moreMenuActions}
+              onOpenWindow={
+                isElectron &&
+                view === window &&
+                !popout &&
+                url &&
+                !pickActive &&
+                !recordingRuntimeTabId
+                  ? () => void handleOpenWindow()
+                  : undefined
+              }
               {...(moveTarget
                 ? { move: { label: moveLabel, onMove: () => void handleMoveTab() } }
                 : {})}

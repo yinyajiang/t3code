@@ -1002,22 +1002,34 @@ describe("DesktopWindow", () => {
           const desktopWindow = yield* DesktopWindow.DesktopWindow;
           yield* desktopWindow.handleBackendReady(new URL("http://127.0.0.1:3773"));
 
-          const willAttachWebview = fakeWindow.webContentsListeners.get("will-attach-webview");
-          if (!willAttachWebview) {
-            return yield* Effect.die("will-attach-webview listener was not registered");
-          }
-          const webPreferences: Electron.WebPreferences = { preload: "/repo/elsewhere/other.cjs" };
-          willAttachWebview({ preventDefault: () => {} }, webPreferences, {
-            partition: "persist:t3code-preview-test",
+          const browser = makeFakeBrowserWindow();
+          fakeWindow.webContentsListeners.get("did-create-window")!(browser.window, {
+            frameName: "t3-browser-popout:1",
           });
-
-          assert.deepEqual(webPreferences.additionalArguments, expected);
-          assert.isTrue(webPreferences.contextIsolation);
-          assert.equal(webPreferences.zoomMode, "isolated");
-          assert.equal(
-            webPreferences.preload,
-            "/repo/apps/desktop/dist-electron/preview-pick-preload.cjs",
-          );
+          for (const host of [fakeWindow, browser]) {
+            const willAttachWebview = host.webContentsListeners.get("will-attach-webview")!;
+            const webPreferences: Electron.WebPreferences = {
+              preload: "/repo/elsewhere/other.cjs",
+            };
+            const preventDefault = vi.fn();
+            willAttachWebview({ preventDefault }, webPreferences, {
+              partition: "persist:unrelated",
+            });
+            assert.equal(preventDefault.mock.calls.length, 1);
+            willAttachWebview({ preventDefault }, webPreferences, {
+              partition: "persist:t3code-preview-test",
+            });
+            assert.equal(preventDefault.mock.calls.length, 1);
+            assert.deepEqual(webPreferences.additionalArguments, expected);
+            assert.isTrue(webPreferences.contextIsolation);
+            assert.isTrue(webPreferences.sandbox);
+            assert.isFalse(webPreferences.nodeIntegration);
+            assert.equal(webPreferences.zoomMode, "isolated");
+            assert.equal(
+              webPreferences.preload,
+              "/repo/apps/desktop/dist-electron/preview-pick-preload.cjs",
+            );
+          }
         }).pipe(Effect.provide(layer));
       }),
   );

@@ -368,12 +368,13 @@ export function HostedBrowserWebview(props: {
   useEffect(() => {
     const webview = webviewRef.current;
     if (active || !webview) return;
+    const doc = webview.ownerDocument;
     const exitGuestFullscreen = () => {
-      if (document.fullscreenElement === webview) void document.exitFullscreen().catch(() => {});
+      if (doc.fullscreenElement === webview) void doc.exitFullscreen().catch(() => {});
     };
     exitGuestFullscreen();
-    document.addEventListener("fullscreenchange", exitGuestFullscreen);
-    return () => document.removeEventListener("fullscreenchange", exitGuestFullscreen);
+    doc.addEventListener("fullscreenchange", exitGuestFullscreen);
+    return () => doc.removeEventListener("fullscreenchange", exitGuestFullscreen);
   }, [
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- The webview mounts once settings and config load, and remounts after a crash; the listener follows the element.
     clientSettingsHydrated,

@@ -810,6 +810,33 @@ describe("PreviewManager", () => {
     ),
   );
 
+  effectIt.effect("only admits guests of the main window or a live browser pop-out it opened", () =>
+    withManager((manager) =>
+      Effect.gen(function* () {
+        const main = makeTestHostWebContents();
+        const guest = makeTestPreviewWebContents(async () => makeStillImage());
+        fromId.mockReturnValue(guest);
+        const popouts = new WeakMap<Electron.WebContents, PreviewManager.BrowserPopout>();
+        yield* manager.setMainWindow(
+          { webContents: main, isDestroyed: () => false, once: vi.fn() } as never,
+          popouts,
+        );
+        yield* manager.createTab("browser");
+        const register = () => manager.registerWebview("browser", guest.id);
+        expect(yield* Effect.isFailure(register())).toBe(true);
+
+        let closed = false;
+        popouts.set(guest.hostWebContents!, {
+          name: "t3-browser-popout:1",
+          window: { webContents: guest.hostWebContents, isDestroyed: () => closed } as never,
+        });
+        yield* register();
+        closed = true;
+        expect(yield* Effect.isFailure(register())).toBe(true);
+      }),
+    ),
+  );
+
   effectIt.effect("keeps editing and forwarded shortcuts in whichever tab holds focus", () =>
     withManager((manager) =>
       Effect.gen(function* () {
