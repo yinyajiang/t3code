@@ -1597,7 +1597,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         {environmentIcon}
       </SharedTooltipTrigger>
     );
-  const remoteInSlot = variant !== "card" || props.layout.top.at(-1)?.id === "remoteDevice";
+  const remoteInSlot =
+    variant === "slim" || variant === "folder" || props.layout.top.at(-1)?.id === "remoteDevice";
   const remoteIndicator =
     (props.preview ? props.previewRemote : !isClientHost) &&
     shows("remoteDevice") &&
