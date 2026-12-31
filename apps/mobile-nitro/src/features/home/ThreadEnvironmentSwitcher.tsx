@@ -23,7 +23,7 @@ import { useSecondClock } from "../../lib/useSecondClock.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { ChipRow } from "../../ui/MenuChips.tsx";
 import type { FilterGroup } from "../../ui/NavigationBar.tsx";
-import { ButtonAccessibilityTitle } from "../../ui/Pressable.tsx";
+import { AccessibilityTitle } from "../../ui/Pressable.tsx";
 import { useTheme } from "../../ui/theme.ts";
 
 export const ENVIRONMENT_SWITCHER_HEIGHT = 56;
@@ -169,7 +169,7 @@ export function ThreadEnvironmentSwitcher({
             </Text>
           )}
           {iconOnly || statusLabel ? (
-            <ButtonAccessibilityTitle
+            <AccessibilityTitle
               title={statusLabel ? `${item.title} · ${statusLabel}` : item.title}
             />
           ) : null}

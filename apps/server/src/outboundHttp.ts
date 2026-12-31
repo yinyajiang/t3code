@@ -21,7 +21,7 @@ export const loadUndici = () => {
   return undici;
 };
 
-/** Node 26 bundles h2-capable undici 8; Node 22/24 and Electron stay on HTTP/1.1 with 6/7. */
+/** Node 26 bundles h2-capable undici 8; Electron stays on HTTP/1.1 with 7. */
 export const builtinFetchUsesHttp2 = (bundledUndiciVersion: string | undefined) =>
   Number.parseInt(bundledUndiciVersion ?? "", 10) >= 8;
 
@@ -35,7 +35,7 @@ const usesEnvProxy = (undici: typeof Undici) =>
  */
 export function makeHttp1Dispatcher(
   undici: typeof Undici,
-  options: Pick<Undici.EnvHttpProxyAgent.Options, "connect" | "proxyTls" | "requestTls"> = {},
+  options: Pick<Undici.EnvHttpProxyAgent.Options, "connect"> = {},
   proxy: Undici.EnvHttpProxyAgent.Options | undefined = usesEnvProxy(undici) ? {} : undefined,
 ): Undici.Dispatcher {
   if (proxy)
@@ -43,8 +43,7 @@ export function makeHttp1Dispatcher(
       ...proxy,
       ...options,
       allowH2: false,
-      clientFactory: (origin) =>
-        new undici.Pool(origin, { allowH2: false, connect: options.proxyTls ?? {} }),
+      clientFactory: (origin) => new undici.Pool(origin, { allowH2: false, connect: {} }),
     });
   const direct = new undici.Agent({ ...options, allowH2: false });
   if (!serverAgents) return direct;
@@ -141,7 +140,7 @@ export function ignoreMacosTypeOfServiceEinval(
 
 type CaStore = {
   getCACertificates: typeof NodeTls.getCACertificates;
-  setDefaultCACertificates?: typeof NodeTls.setDefaultCACertificates | undefined;
+  setDefaultCACertificates: typeof NodeTls.setDefaultCACertificates;
 };
 
 /** Add the OS roots that a corporate proxy or private server may rely on. */
@@ -160,16 +159,7 @@ export function trustSystemCertificates(tls: CaStore = NodeTls): void {
         !known.has(cert) && new NodeCrypto.X509Certificate(cert).validToDate.getTime() > now,
     );
   if (added.length === 0) return;
-  const ca = [...current, ...added];
-  if (tls.setDefaultCACertificates) {
-    tls.setDefaultCACertificates(ca);
-    return;
-  }
-  // Node 22.16-22.18 and 23 need fetch to carry the CAs on direct, proxy and tunneled connections.
-  const undici = loadUndici();
-  undici.setGlobalDispatcher(
-    makeHttp1Dispatcher(undici, { connect: { ca }, proxyTls: { ca }, requestTls: { ca } }),
-  );
+  tls.setDefaultCACertificates([...current, ...added]);
 }
 
 /**
