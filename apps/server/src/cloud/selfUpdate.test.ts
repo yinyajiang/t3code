@@ -34,6 +34,7 @@ import { SERVICE_LAUNCHER_PROTOCOL } from "./serviceProtocol.ts";
 import * as ServerSelfUpdate from "./selfUpdate.ts";
 
 interface HarnessOptions {
+  readonly automaticUpdateChecks?: boolean;
   readonly mode?: "web" | "desktop";
   readonly managed?: boolean;
   readonly launcherProtocol?: 3 | typeof SERVICE_LAUNCHER_PROTOCOL;
@@ -187,7 +188,7 @@ const makeHarness = Effect.fn("test.make_self_update_harness")(function* (
   );
   yield* secrets.set("environment-uptime", alwaysOnHistory);
   const refusedUpdates = yield* SubscriptionRef.make<ReadonlyArray<ServerUpdateRefusal>>([]);
-  const selfUpdate = yield* ServerSelfUpdate.make().pipe(
+  const selfUpdate = yield* ServerSelfUpdate.make(options.automaticUpdateChecks).pipe(
     Effect.provideService(ServerSelfUpdate.RefusedUpdates, refusedUpdates),
     Effect.provideService(ServerSecretStore.ServerSecretStore, secrets),
     Effect.provideService(ProcessRunner.ProcessRunner, runner),
@@ -435,6 +436,7 @@ it.layer(NodeServices.layer)("server self update", (it) => {
   );
 
   const stagingFrom = (latest: () => string) => ({
+    automaticUpdateChecks: true,
     policy: {
       schemaVersion: 1,
       organization: "Example Corp",
