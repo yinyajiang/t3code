@@ -119,6 +119,21 @@ const needsOpenCodeServerRestart = (providers: ReadonlyArray<ServerProvider>) =>
       provider.installedVersion !== provider.version,
   );
 
+function directUpdateEnvironment(environment: NodeJS.ProcessEnv) {
+  const direct = { ...environment };
+  let hasProxy = false;
+  for (const [key, value] of Object.entries(environment)) {
+    if (/^no_proxy$/i.test(key)) {
+      if (value?.split(/[\s,]+/).includes("*")) return;
+      delete direct[key];
+    } else if (/^(?:(?:https?|all)_proxy|npm_config_(?:https?_)?proxy)$/i.test(key)) {
+      if (value?.trim()) hasProxy = true;
+      delete direct[key];
+    }
+  }
+  if (hasProxy) return { ...direct, NO_PROXY: "*", no_proxy: "*" };
+}
+
 const runProviderMaintenanceCommandWithSpawner = Effect.fn("ProviderMaintenanceRunner.runCommand")(
   function* (input: {
     readonly spawner: ChildProcessSpawner.ChildProcessSpawner["Service"];
@@ -129,17 +144,18 @@ const runProviderMaintenanceCommandWithSpawner = Effect.fn("ProviderMaintenanceR
     readonly homebrew: boolean;
     readonly onProgress?: (line: string) => Effect.Effect<void>;
   }) {
+    // Native updaters may pass only one variable. Apply desktop defaults before deciding
+    // whether the updater has a proxy to bypass.
+    const environment = withProviderCommandProxy({
+      ...stripAppImageRuntimeEnv(yield* HostProcess.Environment),
+      ...input.env,
+    });
     const collectCommandResult = Effect.fn("ProviderMaintenanceRunner.collectCommandResult")(
-      function* () {
-        // Native updaters pass no env or a single variable, so the server's AppImage runtime is
-        // removed here rather than trusted to the caller.
-        const environment = withProviderCommandProxy({
-          ...stripAppImageRuntimeEnv(yield* HostProcess.Environment),
-          ...input.env,
-        });
-        if (input.homebrew && environment.HOMEBREW_CURLRC === undefined) {
+      function* (directEnv?: NodeJS.ProcessEnv) {
+        const childEnv = directEnv ?? { ...environment };
+        if (input.homebrew && childEnv.HOMEBREW_CURLRC === undefined) {
           // Let curl fail a stalled fetch while Homebrew still owns the install and its locks.
-          environment.HOMEBREW_CURLRC = yield* Effect.gen(function* () {
+          childEnv.HOMEBREW_CURLRC = yield* Effect.gen(function* () {
             const path = yield* input.fileSystem.makeTempFileScoped({
               prefix: "t3-homebrew-curl-",
             });
@@ -158,7 +174,8 @@ const runProviderMaintenanceCommandWithSpawner = Effect.fn("ProviderMaintenanceR
             ),
           );
         }
-        const env = { env: environment, extendEnv: true };
+        // Extending the parent again would restore the proxy variables on a direct retry.
+        const env = { env: childEnv, extendEnv: directEnv === undefined };
         // Windows batch shims require shell dispatch through resolveSpawnCommand.
         const resolved = yield* resolveSpawnCommand(input.command, input.args, env);
         const child = yield* input.spawner
@@ -244,7 +261,16 @@ const runProviderMaintenanceCommandWithSpawner = Effect.fn("ProviderMaintenanceR
     // No timeout: killing an installer mid-install leaves the provider half-replaced (npm has moved
     // the old package and its shims aside; `claude update` leaves a truncated binary), and an
     // installer still running must keep the update's locks until it exits.
-    return yield* collectCommandResult().pipe(Effect.scoped);
+    const result = yield* collectCommandResult().pipe(Effect.scoped);
+    if (result.exitCode === 0) return result;
+    const directEnv = directUpdateEnvironment(environment);
+    if (!directEnv) return result;
+    yield* input.onProgress?.("Retrying update without proxy") ?? Effect.void;
+    const retry = yield* collectCommandResult(directEnv).pipe(
+      Effect.scoped,
+      Effect.orElseSucceed(() => result),
+    );
+    return retry.exitCode === 0 ? retry : result;
   },
 );
 

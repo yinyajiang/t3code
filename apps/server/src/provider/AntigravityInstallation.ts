@@ -48,8 +48,11 @@ import * as ProcessRunner from "../processRunner.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import {
   commandCandidates,
+  downloadDirect,
   isAntigravityCli,
+  isInterruptedTransfer,
   makeDeleteUnusedReleases,
+  shouldRetryDownloadDirect,
   withoutEmptyPathEntries,
 } from "./managedRelease.ts";
 import {
@@ -72,9 +75,6 @@ import {
 const DRIVER = ProviderDriverKind.make("antigravity");
 const DOWNLOAD_TIMEOUT = "45 minutes";
 const DOWNLOAD_STALLED_RETRIES = 3;
-const isInterruptedTransfer = (error: unknown): error is HttpClientError.HttpClientError =>
-  HttpClientError.isHttpClientError(error) &&
-  (error.reason._tag === "TransportError" || error.reason._tag === "DecodeError");
 const VALIDATION_TIMEOUT = "90 seconds";
 const MAX_DOWNLOAD_BYTES = 512 * 1024 * 1024;
 const MAX_EXECUTABLE_BYTES = 512 * 1024 * 1024;
@@ -1423,17 +1423,28 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
       });
       // A dropped connection resumes right away while bytes keep arriving; attempts
       // that make no progress back off and give up after DOWNLOAD_STALLED_RETRIES.
-      const downloadWithRetry = (stalledAttempts: number): typeof downloadAttempt =>
+      const downloadWithRetry = (
+        stalledAttempts: number,
+        route: "initial" | "tryDirect" | "resumeDirect" | "default" = "initial",
+      ): typeof downloadAttempt =>
         Effect.suspend(() => {
           const before = downloadedBytes;
-          return downloadAttempt.pipe(
-            Effect.catchIf(isInterruptedTransfer, (error) => {
-              const stalled = downloadedBytes > before ? 0 : stalledAttempts + 1;
-              return stalled > DOWNLOAD_STALLED_RETRIES
-                ? Effect.fail(error)
-                : Effect.sleep(Duration.seconds(2 ** stalled - 1)).pipe(
-                    Effect.andThen(downloadWithRetry(stalled)),
-                  );
+          const direct = route === "tryDirect" || route === "resumeDirect";
+          const attempt = direct ? downloadDirect(downloadAttempt) : downloadAttempt;
+          return attempt.pipe(
+            Effect.catch((error) => {
+              const fallback =
+                route === "initial" && shouldRetryDownloadDirect(error, asset.url, environment);
+              if (!fallback && !isInterruptedTransfer(error)) return Effect.fail(error);
+              const progressed = downloadedBytes > before;
+              const stalled = progressed ? 0 : stalledAttempts + 1;
+              if (stalled > DOWNLOAD_STALLED_RETRIES) return Effect.fail(error);
+              // Once direct traffic delivers bytes, keep resuming it through transient stalls.
+              const resumeDirect = route === "resumeDirect" || (direct && progressed);
+              const next = fallback ? "tryDirect" : resumeDirect ? "resumeDirect" : "default";
+              return Effect.sleep(Duration.seconds(2 ** stalled - 1)).pipe(
+                Effect.andThen(downloadWithRetry(stalled, next)),
+              );
             }),
           );
         });
@@ -1730,11 +1741,18 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
             arch === "arm64" ? "/lib/libc.musl-aarch64.so.1" : "/lib/libc.musl-x86_64.so.1",
           ));
         const target = antigravityCliTarget(platform, arch, musl);
-        const latest = yield* http.get(`${ANTIGRAVITY_CLI_MANIFEST_BASE}/${target}.json`).pipe(
+        const url = `${ANTIGRAVITY_CLI_MANIFEST_BASE}/${target}.json`;
+        const request = http.get(url).pipe(
           Effect.flatMap(HttpClientResponse.filterStatusOk),
           Effect.flatMap((response) => response.json),
           Effect.map((json) => parseAntigravityCliRelease(json, platform, arch, musl)),
           Effect.timeout("10 seconds"),
+        );
+        const latest = yield* request.pipe(
+          Effect.catchIf(
+            (error) => explicit && shouldRetryDownloadDirect(error, url, environment),
+            () => downloadDirect(request),
+          ),
           Effect.orElseSucceed(() => null),
         );
         if (latest === null) {

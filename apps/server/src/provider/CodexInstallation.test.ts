@@ -14,11 +14,14 @@ import * as Exit from "effect/Exit";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientError from "effect/http/HttpClientError";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import * as Undici from "undici";
 import * as CodexInstallation from "./CodexInstallation.ts";
 
 const archive = Buffer.from(
@@ -380,6 +383,72 @@ it.effect("updates an older supported managed installation to the pinned release
     expect((yield* terminalState(restarted.installation)).phase).toBe("succeeded");
     expect((yield* restarted.installation.resolve()).version).toBe("0.156.1");
     expect(restarted.downloads()).toBe(1);
+  }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+);
+
+const installTestProxy = Effect.gen(function* () {
+  const original = Undici.getGlobalDispatcher();
+  const httpsProxy = "http://localhost:8123";
+  yield* Effect.acquireRelease(
+    Effect.sync(() => {
+      const proxy = new Undici.EnvHttpProxyAgent({ httpsProxy });
+      Undici.setGlobalDispatcher(proxy);
+      return proxy;
+    }),
+    (proxy) =>
+      Effect.promise(() => {
+        Undici.setGlobalDispatcher(original);
+        return proxy.destroy();
+      }),
+  );
+  return { HTTPS_PROXY: httpsProxy };
+});
+
+it.effect(
+  "restarts a proxied Codex download with a clean archive and hash after a partial body",
+  () =>
+    Effect.gen(function* () {
+      const initialFetch = yield* FetchHttpClient.Fetch;
+      const request = HttpClientRequest.get(asset.url);
+      const interrupted = new HttpClientError.HttpClientError({
+        reason: new HttpClientError.DecodeError({
+          request,
+          response: HttpClientResponse.fromWeb(request, new Response(null)),
+          cause: new TypeError("terminated"),
+        }),
+      });
+      const h = yield* makeHarness({
+        environment: yield* installTestProxy,
+        body: Stream.unwrap(
+          Effect.map(FetchHttpClient.Fetch, (fetch) =>
+            fetch === initialFetch
+              ? Stream.succeed(archive.subarray(0, 10)).pipe(
+                  Stream.concat(Stream.fail(interrupted)),
+                )
+              : Stream.succeed(archive),
+          ),
+        ),
+      });
+      yield* h.installation.start;
+      expect((yield* terminalState(h.installation)).phase).toBe("succeeded");
+      expect(h.downloads()).toBe(2);
+    }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+);
+
+it.effect("retains the Codex proxy error if the direct download also fails", () =>
+  Effect.gen(function* () {
+    let attempts = 0;
+    const h = yield* makeHarness({
+      environment: yield* installTestProxy,
+      responses: {
+        [asset.url]: () => new Response(null, { status: ++attempts === 1 ? 407 : 403 }),
+      },
+    });
+    yield* h.installation.start;
+    const state = yield* terminalState(h.installation);
+    expect(state.phase).toBe("failed");
+    expect(state.message).toContain("HTTP 407");
+    expect(h.downloads()).toBe(2);
   }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
 

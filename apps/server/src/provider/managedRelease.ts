@@ -12,14 +12,40 @@ import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { compareSemverVersions, parseSemver } from "@t3tools/shared/semver";
 import { resolveCommandPath, resolveCommandPaths } from "@t3tools/shared/shell";
+import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as HttpClientError from "effect/http/HttpClientError";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import { runningExecutables } from "../cloud/pinnedRuntime.ts";
+import { makeDirectFetch, usesDownloadProxy } from "../outboundHttp.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import * as ServerSettings from "../serverSettings.ts";
+
+export const isInterruptedTransfer = (error: unknown): error is HttpClientError.HttpClientError =>
+  HttpClientError.isHttpClientError(error) &&
+  (error.reason._tag === "TransportError" || error.reason._tag === "DecodeError");
+
+export function shouldRetryDownloadDirect(error: unknown, url: string, env: NodeJS.ProcessEnv) {
+  const failedRequest =
+    Cause.isTimeoutError(error) ||
+    (isInterruptedTransfer(error) && !(error.reason.cause instanceof SyntaxError)) ||
+    (HttpClientError.isHttpClientError(error) &&
+      error.reason._tag === "StatusCodeError" &&
+      [407, 502, 503, 504].includes(error.reason.response.status));
+  return failedRequest && usesDownloadProxy(url, env);
+}
+
+// Keep the dispatcher alive through body consumption, including cancellation and stream errors.
+export const downloadDirect = <A, E, R>(request: Effect.Effect<A, E, R>) =>
+  Effect.acquireUseRelease(
+    Effect.sync(makeDirectFetch),
+    (direct) => Effect.provideService(request, FetchHttpClient.Fetch, direct.fetch),
+    (direct) => Effect.promise(direct.close),
+  );
 
 // A non-semver installed version counts any other release as an update.
 const isNewer = (candidate: string, current: string) =>

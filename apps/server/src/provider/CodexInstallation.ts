@@ -36,7 +36,12 @@ import {
   localBinaryFingerprint,
   makeLocalBinaryProbeCache,
 } from "./localBinaryProbe.ts";
-import { makeDeleteUnusedReleases, selectManagedRelease } from "./managedRelease.ts";
+import {
+  downloadDirect,
+  makeDeleteUnusedReleases,
+  selectManagedRelease,
+  shouldRetryDownloadDirect,
+} from "./managedRelease.ts";
 import * as ModelManifest from "./ModelManifest.ts";
 
 const DRIVER = ProviderDriverKind.make("codex");
@@ -701,31 +706,54 @@ export const makeCodexInstallation = Effect.fn("makeCodexInstallation")(function
       const archivePath = path.join(staging, "download.tar.gz");
       const runtime = path.join(staging, "runtime");
       yield* fs.makeDirectory(runtime);
-      const hash = NodeCrypto.createHash("sha256");
-      const maxArchiveBytes = release.archiveBytes ?? UPSTREAM_MAX_ARCHIVE_BYTES;
-      let downloadedBytes = 0;
-      let lastProgressAt = yield* Clock.currentTimeMillis;
-      const response = yield* http
-        .execute(HttpClientRequest.get(release.url))
-        .pipe(Effect.flatMap(HttpClientResponse.filterStatusOk));
-      yield* response.stream.pipe(
-        Stream.tap((chunk) =>
-          Effect.gen(function* () {
-            downloadedBytes += chunk.byteLength;
-            if (downloadedBytes > maxArchiveBytes)
-              return yield* installationError(
-                "download",
-                "The Codex download exceeded the expected release size.",
-              );
-            hash.update(chunk);
-            const now = yield* Clock.currentTimeMillis;
-            if (now - lastProgressAt >= 250 || downloadedBytes === release.archiveBytes) {
-              lastProgressAt = now;
-              yield* SubscriptionRef.update(state, (current) => ({ ...current, downloadedBytes }));
-            }
-          }),
+      const download = Effect.gen(function* () {
+        const hash = NodeCrypto.createHash("sha256");
+        const maxArchiveBytes = release.archiveBytes ?? UPSTREAM_MAX_ARCHIVE_BYTES;
+        let downloadedBytes = 0;
+        let lastProgressAt = yield* Clock.currentTimeMillis;
+        const response = yield* http
+          .execute(HttpClientRequest.get(release.url))
+          .pipe(Effect.flatMap(HttpClientResponse.filterStatusOk));
+        yield* response.stream.pipe(
+          Stream.tap((chunk) =>
+            Effect.gen(function* () {
+              downloadedBytes += chunk.byteLength;
+              if (downloadedBytes > maxArchiveBytes)
+                return yield* installationError(
+                  "download",
+                  "The Codex download exceeded the expected release size.",
+                );
+              hash.update(chunk);
+              const now = yield* Clock.currentTimeMillis;
+              if (now - lastProgressAt >= 250 || downloadedBytes === release.archiveBytes) {
+                lastProgressAt = now;
+                yield* SubscriptionRef.update(state, (current) => ({
+                  ...current,
+                  downloadedBytes,
+                }));
+              }
+            }),
+          ),
+          Stream.run(fs.sink(archivePath, { flag: "wx", mode: 0o600 })),
+        );
+        if (
+          (release.archiveBytes !== null && downloadedBytes !== release.archiveBytes) ||
+          hash.digest("hex") !== release.sha256
+        )
+          return yield* installationError(
+            "download",
+            "The Codex download failed its size or SHA-256 check. Nothing was installed.",
+          );
+      });
+      yield* download.pipe(
+        Effect.catchIf(
+          (error) => shouldRetryDownloadDirect(error, release.url, environment),
+          (original) =>
+            fs.remove(archivePath, { force: true }).pipe(
+              Effect.andThen(downloadDirect(download)),
+              Effect.mapError(() => original),
+            ),
         ),
-        Stream.run(fs.sink(archivePath, { flag: "wx", mode: 0o600 })),
         Effect.timeout("45 minutes"),
         Effect.catchTags({
           TimeoutError: (cause) =>
@@ -736,14 +764,6 @@ export const makeCodexInstallation = Effect.fn("makeCodexInstallation")(function
             ),
         }),
       );
-      if (
-        (release.archiveBytes !== null && downloadedBytes !== release.archiveBytes) ||
-        hash.digest("hex") !== release.sha256
-      )
-        return yield* installationError(
-          "download",
-          "The Codex download failed its size or SHA-256 check. Nothing was installed.",
-        );
       yield* SubscriptionRef.update(
         state,
         (current) =>

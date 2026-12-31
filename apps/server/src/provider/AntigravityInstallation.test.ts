@@ -18,13 +18,16 @@ import * as Scope from "effect/Scope";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientError from "effect/http/HttpClientError";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import * as Undici from "undici";
 
+import { installDesktopSystemProxy, installServerEnvironmentProxy } from "../outboundHttp.ts";
 import * as AntigravityInstallation from "./AntigravityInstallation.ts";
 import * as ModelManifest from "./ModelManifest.ts";
 import { type AntigravityCliReleaseAsset } from "./antigravityCliRelease.ts";
@@ -99,7 +102,7 @@ interface HarnessOptions {
   readonly body?: Stream.Stream<Uint8Array> | undefined;
   readonly download?: (
     request: HttpClientRequest.HttpClientRequest,
-  ) => HttpClientResponse.HttpClientResponse;
+  ) => Effect.Effect<HttpClientResponse.HttpClientResponse, HttpClientError.HttpClientError>;
   readonly platform?: NodeJS.Platform;
   readonly path?: string;
   readonly previous?: boolean;
@@ -216,7 +219,7 @@ const makeHarness = Effect.fn("test.makeAntigravityInstallation")(function* (
               );
             });
           }
-          if (options.download) return Effect.succeed(options.download(request));
+          if (options.download) return options.download(request);
           const response = HttpClientResponse.fromWeb(
             request,
             new Response(null, { headers: { "content-length": String(archive.byteLength) } }),
@@ -237,6 +240,19 @@ const makeHarness = Effect.fn("test.makeAntigravityInstallation")(function* (
     ),
   );
   return { installation, fs, path, baseDir, requests, validations, stagingReleased };
+});
+
+const installTestProxy = Effect.fn("test.installTestProxy")(function* (noProxy: string) {
+  const original = Undici.getGlobalDispatcher();
+  yield* Effect.addFinalizer(() =>
+    Effect.sync(() => {
+      installDesktopSystemProxy({}, "linux");
+      Undici.setGlobalDispatcher(original);
+    }),
+  );
+  Undici.setGlobalDispatcher(new Undici.Agent());
+  installServerEnvironmentProxy({ HTTPS_PROXY: "http://localhost:8123", NO_PROXY: noProxy });
+  return yield* FetchHttpClient.Fetch;
 });
 
 const terminalState = (installation: AntigravityInstallation.AntigravityInstallation["Service"]) =>
@@ -389,6 +405,33 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("Antigravity inst
           expect(validations).toEqual([]);
           yield* expectPreviousRelease(installation);
         }
+      }),
+  );
+
+  it.effect.each([
+    { noProxy: "localhost", version: "1.5.7", count: 2 },
+    { noProxy: ".run.app", version: null, count: 1 },
+  ])(
+    "retries a stalled manifest only when proxied (NO_PROXY=$noProxy)",
+    ({ noProxy, version, count }) =>
+      Effect.gen(function* () {
+        const initialFetch = yield* installTestProxy(noProxy);
+        const dispatcher = Undici.getGlobalDispatcher();
+        const started = yield* Deferred.make<void>();
+        const { installation, requests } = yield* makeHarness({
+          native: true,
+          beforeManifest: Effect.gen(function* () {
+            if ((yield* FetchHttpClient.Fetch) !== initialFetch) return;
+            yield* Deferred.succeed(started, undefined);
+            return yield* Effect.never;
+          }),
+        });
+        const checking = yield* installation.fetchChannelVersion.pipe(Effect.forkChild);
+        yield* Deferred.await(started);
+        yield* TestClock.adjust("10 seconds");
+        expect(yield* Fiber.join(checking)).toBe(version);
+        expect(requests).toHaveLength(count);
+        expect(Undici.getGlobalDispatcher()).toBe(dispatcher);
       }),
   );
 
@@ -757,18 +800,33 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("Antigravity inst
     }),
   );
 
-  it.effect("resumes a download after the connection drops mid-stream", () =>
+  it.effect.each([true, false])("resumes a dropped download (proxy=%s)", (proxied) =>
     Effect.gen(function* () {
+      const initialFetch = yield* installTestProxy(proxied ? "localhost" : "*");
+      const gatewayError = yield* Deferred.make<void>();
+      const stalled = yield* Deferred.make<void>();
       const archive = completeArchive;
       const asset = yield* releaseAsset(archive);
       const dropAfter = 10;
-      let attempts = 0;
+      const direct: boolean[] = [];
       const { installation } = yield* makeHarness({
         archive,
         asset,
         previous: true,
-        download: (request) => {
-          attempts += 1;
+        download: Effect.fn("test.download")(function* (
+          request: HttpClientRequest.HttpClientRequest,
+        ) {
+          direct.push((yield* FetchHttpClient.Fetch) !== initialFetch);
+          if (proxied && direct.length === 1) {
+            yield* Deferred.succeed(gatewayError, undefined);
+            return HttpClientResponse.fromWeb(request, new Response(null, { status: 502 }));
+          }
+          if (proxied && direct.length === 3) {
+            yield* Deferred.succeed(stalled, undefined);
+            return yield* new HttpClientError.HttpClientError({
+              reason: new HttpClientError.TransportError({ request, cause: new Error("reset") }),
+            });
+          }
           const range = /^bytes=(\d+)-$/u.exec(request.headers["range"] ?? "");
           const start = range ? Number(range[1]) : 0;
           const body = archive.subarray(start);
@@ -789,7 +847,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("Antigravity inst
             }),
           );
           const stream =
-            attempts === 1
+            start === 0
               ? Stream.make(body.subarray(0, dropAfter)).pipe(
                   Stream.concat(
                     Stream.fail(
@@ -805,13 +863,20 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("Antigravity inst
                 )
               : Stream.make(body);
           return Object.defineProperty(response, "stream", { value: stream });
-        },
+        }),
       });
       yield* installation.start;
+      if (proxied) {
+        yield* Deferred.await(gatewayError);
+        yield* TestClock.adjust("1 second");
+        yield* Deferred.await(stalled);
+        yield* TestClock.adjust("1 second");
+      }
       expect(yield* terminalState(installation)).toMatchObject({
         phase: "succeeded",
         installedVersion: assetVersion,
       });
+      expect(direct).toEqual(proxied ? [false, true, true, true] : [false, false]);
     }),
   );
 

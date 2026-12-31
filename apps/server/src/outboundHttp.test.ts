@@ -16,7 +16,9 @@ import {
   installDesktopSystemProxy,
   installHttp1FetchDispatcher,
   installServerEnvironmentProxy,
+  makeDirectFetch,
   trustSystemCertificates,
+  usesDownloadProxy,
 } from "./outboundHttp.ts";
 
 // Non-secret, self-signed 127.0.0.1 certificate, valid until 2126; ALPN h2 requires TLS.
@@ -139,6 +141,8 @@ describe("installDesktopSystemProxy", () => {
         installServerEnvironmentProxy({ HTTP_PROXY: address(http), HTTPS_PROXY: address(https) });
       }
       try {
+        expect(usesDownloadProxy("https://test.invalid/", {})).toBe(true);
+        expect(usesDownloadProxy(origin, {})).toBe(false);
         for (const scheme of ["http", "https"]) {
           await expect(Undici.request(`${scheme}://test.invalid/`)).rejects.toThrow();
         }
@@ -152,6 +156,20 @@ describe("installDesktopSystemProxy", () => {
 });
 
 describe("installHttp1FetchDispatcher", () => {
+  it("uses a direct HTTP/1.1 connection without changing the global dispatcher", async () => {
+    const blocked = new Undici.MockAgent();
+    blocked.disableNetConnect();
+    Undici.setGlobalDispatcher(blocked);
+    const direct = makeDirectFetch();
+    try {
+      expect(await (await direct.fetch(origin)).text()).toBe("1.1");
+      expect(Undici.getGlobalDispatcher()).toBe(blocked);
+    } finally {
+      await direct.close();
+      await blocked.close();
+    }
+  });
+
   it("makes the global dispatcher negotiate HTTP/1.1 and keeps the env proxy agent", async () => {
     Undici.setGlobalDispatcher(new Undici.Agent());
     expect(await versionViaGlobalDispatcher()).toBe("2.0");

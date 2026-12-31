@@ -58,7 +58,7 @@ export function makeHttp1Dispatcher(
 
 // Shared by global fetch and peer dispatchers. Closing a peer must not close the proxy pools.
 let serverAgents:
-  | { http: Undici.Dispatcher | undefined; https: Undici.Dispatcher | undefined }
+  | { http: Undici.Dispatcher | undefined; https: Undici.Dispatcher | undefined; noProxy?: string }
   | undefined;
 
 // A standalone service has no Electron session. Apply only its own proxy variables,
@@ -70,17 +70,47 @@ export function installServerEnvironmentProxy(env: NodeJS.ProcessEnv): void {
   if (!httpProxy && !httpsProxy) return;
   const undici = loadUndici();
   if (usesEnvProxy(undici)) return;
-  const agent = makeHttp1Dispatcher(
-    undici,
-    {},
-    {
-      httpProxy,
-      httpsProxy,
-      noProxy: env.no_proxy ?? env.NO_PROXY ?? "",
-    },
-  );
-  serverAgents = { http: agent, https: agent };
+  const noProxy = env.no_proxy ?? env.NO_PROXY ?? "";
+  const agent = makeHttp1Dispatcher(undici, {}, { httpProxy, httpsProxy, noProxy });
+  serverAgents = { http: agent, https: agent, noProxy };
   installHttp1FetchDispatcher();
+}
+
+/** Match the routes used by the desktop, service and Node environment dispatchers. */
+export function usesDownloadProxy(url: string, env: NodeJS.ProcessEnv): boolean {
+  const { hostname, port, protocol } = new URL(url);
+  if (protocol !== "https:" || isPrivateNetworkHost(hostname)) return false;
+  const undici = loadUndici();
+  const fromEnv = usesEnvProxy(undici);
+  if (fromEnv) {
+    if (!(env.https_proxy ?? env.HTTPS_PROXY) && !(env.http_proxy ?? env.HTTP_PROXY)) return false;
+  } else if (!serverAgents?.https) return false;
+  const noProxy = fromEnv ? (env.no_proxy ?? env.NO_PROXY) : serverAgents?.noProxy;
+  return !noProxy
+    ?.toLowerCase()
+    .split(/[\s,]+/)
+    .some((entry) => {
+      const [host, excludedPort] = entry.split(":");
+      if (!host || (excludedPort && excludedPort !== (port || "443"))) return false;
+      const suffix = host.replace(/^\*?\./, "").replace(/\.$/, "");
+      return (
+        host === "*" ||
+        (hostname === suffix && !host.startsWith("*")) ||
+        hostname.endsWith("." + suffix)
+      );
+    });
+}
+
+/** A request-local alternative that leaves the global dispatcher in place. */
+export function makeDirectFetch() {
+  const undici = loadUndici();
+  const dispatcher = new undici.Agent({ allowH2: false });
+  const fetch = ((input, init) =>
+    undici.fetch(
+      input as Undici.RequestInfo,
+      { ...init, dispatcher } as Undici.RequestInit,
+    )) as typeof globalThis.fetch;
+  return { fetch, close: () => dispatcher.destroy() };
 }
 
 export function installDesktopSystemProxy(proxy: DesktopProxy, platform: NodeJS.Platform): void {

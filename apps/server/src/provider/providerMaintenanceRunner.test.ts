@@ -154,7 +154,7 @@ function layerMockSpawner(
   handler: (
     command: string,
     args: ReadonlyArray<string>,
-    options: { readonly env?: NodeJS.ProcessEnv | undefined },
+    options: { readonly env?: NodeJS.ProcessEnv | undefined; readonly extendEnv?: boolean },
   ) => {
     readonly stdout?: string;
     readonly stderr?: string;
@@ -485,6 +485,7 @@ describe("providerMaintenanceRunner", () => {
           Settings.ServerSettingsService.layerTest(),
           ProviderInstallationGate.layer,
           layerNonWindowsPlatform,
+          Layer.succeed(HostProcess.Environment, {}),
           layerLatestVersionHttpClient("1.0.0"),
           layerMockSpawner((command) => {
             installed.push(command);
@@ -903,11 +904,80 @@ describe("providerMaintenanceRunner", () => {
         Effect.provide(
           Layer.mergeAll(
             layerNonWindowsPlatform,
+            Layer.succeed(HostProcess.Environment, {}),
             layerLatestVersionHttpClient("1.0.0"),
             layerMockSpawner(() => ({ stdout, stderr, code })),
           ),
         ),
       ),
+  );
+
+  const proxyEnv = {
+    HTTPS_PROXY: "http://proxy",
+    http_proxy: "http://proxy",
+    ALL_PROXY: "http://proxy",
+    npm_config_https_proxy: "http://proxy",
+  };
+  it.effect.each([
+    { name: "recovers on the direct attempt", env: proxyEnv, directCode: 0, attempts: 2 },
+    {
+      name: "retries a package manager with its own proxy",
+      env: { npm_config_proxy: "http://proxy" },
+      provider: baseOpenCodeProvider,
+      directCode: 0,
+      attempts: 2,
+    },
+    { name: "stops after one direct failure", env: proxyEnv, directCode: 1, attempts: 2 },
+    { name: "never repeats a direct command", env: {}, directCode: 1, attempts: 1 },
+    {
+      name: "honors a proxy bypass",
+      env: { ...proxyEnv, NO_PROXY: "*", no_proxy: "localhost" },
+      directCode: 1,
+      attempts: 1,
+    },
+    {
+      name: "honors mixed-case wildcard exclusions",
+      env: { ...proxyEnv, No_Proxy: "localhost,*" },
+      directCode: 1,
+      attempts: 1,
+    },
+  ])(
+    "a failed updater $name",
+    ({ env, provider = baseNativeCliProvider, directCode, attempts }) => {
+      const host = { PATH: "/bin", ...env };
+      let runs = 0;
+      return Effect.gen(function* () {
+        const { registry } = yield* makeRegistry(provider, {
+          installedVersionAfterUpdate: "1.0.0",
+        });
+        const runner = yield* makeTestRunner(registry);
+        const result = yield* runner.updateProvider(provider.driver);
+        assert.strictEqual(runs, attempts);
+        const state = result.providers[0]?.updateState;
+        assert.strictEqual(state?.status, directCode ? "failed" : "succeeded");
+        if (directCode) {
+          assert.include(state?.message ?? "", "TLS handshake timeout");
+          assert.include(state?.output ?? "", "TLS handshake timeout");
+        }
+      }).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            layerNonWindowsPlatform,
+            Layer.succeed(HostProcess.Environment, host),
+            layerLatestVersionHttpClient("1.0.0"),
+            layerMockSpawner((_command, _args, { env, extendEnv }) => {
+              if (++runs === 1) {
+                assert.deepStrictEqual(env, host);
+                return { code: 1, stderr: "Get manifest: net/http: TLS handshake timeout" };
+              }
+              assert.strictEqual(extendEnv, false);
+              assert.deepStrictEqual(env, { PATH: "/bin", NO_PROXY: "*", no_proxy: "*" });
+              return { code: directCode };
+            }),
+          ),
+        ),
+      );
+    },
   );
 
   it.effect(
