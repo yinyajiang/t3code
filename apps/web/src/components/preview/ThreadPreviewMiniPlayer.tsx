@@ -4,7 +4,7 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { previewPdfAssetUrl } from "@t3tools/shared/preview";
 import { useEnvironmentHttpBaseUrl } from "~/state/environments";
-import { PanelRightIcon, PictureInPicture2, XIcon } from "lucide-react";
+import { PanelRightIcon, PictureInPicture2, SquareArrowOutUpRightIcon, XIcon } from "lucide-react";
 import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
@@ -16,6 +16,7 @@ import {
 import { useMessages, T, useGT } from "gt-react";
 
 import { useChatCanvas } from "../chat/ChatCanvasContext";
+import { browserPopoutFor, openBrowserPopout } from "~/browser/browserPopouts";
 import { BrowserSurfaceSlot } from "~/browser/BrowserSurfaceSlot";
 import {
   findActiveBrowserRecordingRuntimeTabId,
@@ -33,6 +34,7 @@ import {
 } from "~/browser/serverPictureInPicture";
 import { Button } from "~/components/ui/button";
 import { toastManager } from "~/components/ui/toast";
+import { isElectron } from "~/env";
 import { cn } from "~/lib/utils";
 import { useOwnerWindow } from "~/lib/ownerWindow";
 import {
@@ -42,11 +44,14 @@ import {
   browserMiniPlayerSource,
   previewMiniPlayerSourceKey,
   previewMiniPlayerSourceThreadRef,
+  selectThreadPreviewMiniPlayer,
   usePreviewMiniPlayerStore,
 } from "~/previewMiniPlayerStore";
-import { whenPreviewTabKnown } from "~/previewStateStore";
+import { previewNavStatus, whenPreviewTabKnown } from "~/previewStateStore";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { useDeviceState } from "~/state/device";
+import { previewEnvironment } from "~/state/preview";
+import { useAtomCommand } from "~/state/use-atom-command";
 
 import { deviceStreamScreenAtom } from "../device/deviceStreamScreen";
 import { DeviceStreamView } from "../device/DeviceStreamView";
@@ -116,6 +121,40 @@ export function ThreadPreviewMiniPlayer({ threadRef, miniPlayer }: Props) {
   );
 }
 
+function MiniPlayerButton({
+  label,
+  tooltip,
+  active,
+  disabled,
+  onClick,
+  children,
+}: {
+  readonly label: string;
+  readonly tooltip?: ReactNode;
+  readonly active?: boolean;
+  readonly disabled?: boolean;
+  readonly onClick: () => void;
+  readonly children: ReactNode;
+}) {
+  return (
+    <SharedTooltipTrigger
+      render={
+        <Button
+          variant={active ? "secondary" : "ghost"}
+          size="icon-xs"
+          aria-label={label}
+          disabled={disabled}
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={onClick}
+        />
+      }
+      label={tooltip ?? label}
+    >
+      {children}
+    </SharedTooltipTrigger>
+  );
+}
+
 function BrowserMiniPlayer({
   threadRef: hostRef,
   tabId,
@@ -133,6 +172,8 @@ function BrowserMiniPlayer({
   const recording =
     recordingTabIds.has(runtimeTabId) ||
     findActiveBrowserRecordingRuntimeTabId(threadRef, tabId) !== null;
+  const view = useOwnerWindow();
+  const closePreview = useAtomCommand(previewEnvironment.close, "preview close");
   const serverSurfaceRef = useRef<ServerBrowserHandle | null>(null);
   const serverPictureInPicture =
     useServerPictureInPictureKey() === serverPictureInPictureKey(threadRef.threadId, tabId);
@@ -144,6 +185,25 @@ function BrowserMiniPlayer({
   const openInPanel = () => {
     usePreviewMiniPlayerStore.getState().close(hostRef);
     useRightPanelStore.getState().openBrowser(hostRef, tabId);
+  };
+
+  const openInWindow = async () => {
+    const opened = await openBrowserPopout(threadRef, tabId, runtimeTabId, closePreview);
+    if (!opened) {
+      toastManager.add({ type: "error", title: gt`Unable to open browser window` });
+      return;
+    }
+    // A repeated click can return while the first window is still opening.
+    if (!browserPopoutFor(threadRef, serverEpoch, tabId)) return;
+    const players = usePreviewMiniPlayerStore.getState();
+    const current = selectThreadPreviewMiniPlayer(players.byThreadKey, hostRef)?.source;
+    if (
+      current?.kind === "browser" &&
+      current.tabId === tabId &&
+      previewMiniPlayerSourceThreadRef(hostRef, current).threadId === threadRef.threadId
+    ) {
+      players.close(hostRef);
+    }
   };
 
   const toggleNativePictureInPicture = async () => {
@@ -181,6 +241,11 @@ function BrowserMiniPlayer({
   const canPopOut = serverTab
     ? poppedOut || (pdfUrl === null && supportsServerPictureInPicture())
     : true;
+  const canOpenInWindow =
+    isElectron &&
+    view === window &&
+    !recording &&
+    previewNavStatus(snapshot, desktopOverlay)._tag !== "Idle";
 
   return (
     <MiniPlayerShell
@@ -191,25 +256,27 @@ function BrowserMiniPlayer({
       recording={recording}
       onOpenInPanel={foreign ? undefined : openInPanel}
       pillActions={
-        canPopOut ? (
-          <SharedTooltipTrigger
-            render={
-              <Button
-                variant={poppedOut ? "secondary" : "ghost"}
-                size="icon-xs"
-                aria-label={
-                  poppedOut ? gt`Close popped-out preview` : gt`Pop preview into separate window`
-                }
-                disabled={!serverTab && !desktopOverlay?.hasWebContents}
-                onPointerDown={(event) => event.stopPropagation()}
-                onClick={toggleNativePictureInPicture}
-              />
-            }
-            label={poppedOut ? gt`Close separate window` : gt`Pop into separate window`}
-          >
-            <PictureInPicture2 />
-          </SharedTooltipTrigger>
-        ) : null
+        <>
+          {canPopOut ? (
+            <MiniPlayerButton
+              label={poppedOut ? gt`Close picture-in-picture` : gt`Open picture-in-picture`}
+              active={poppedOut}
+              disabled={!serverTab && !desktopOverlay?.hasWebContents}
+              onClick={toggleNativePictureInPicture}
+            >
+              <PictureInPicture2 />
+            </MiniPlayerButton>
+          ) : null}
+          {canOpenInWindow ? (
+            <MiniPlayerButton
+              label={gt`Open in separate window`}
+              disabled={snapshot.runtime !== "server" && !desktopOverlay?.hasWebContents}
+              onClick={openInWindow}
+            >
+              <SquareArrowOutUpRightIcon />
+            </MiniPlayerButton>
+          ) : null}
+        </>
       }
     >
       {(frame) =>
@@ -555,44 +622,22 @@ function MiniPlayerShell({
                 </span>
               ) : null}
               {onOpenInPanel ? (
-                <SharedTooltipTrigger
-                  render={
-                    <Button
-                      variant="ghost"
-                      size="icon-xs"
-                      aria-label={gt`Open preview in right panel`}
-                      onPointerDown={(event) => event.stopPropagation()}
-                      onClick={onOpenInPanel}
-                    />
-                  }
-                  label={
-                    <>
-                      <T>Open in right panel</T>
-                    </>
-                  }
+                <MiniPlayerButton
+                  label={gt`Open preview in right panel`}
+                  tooltip={<T>Open in right panel</T>}
+                  onClick={onOpenInPanel}
                 >
                   <PanelRightIcon />
-                </SharedTooltipTrigger>
+                </MiniPlayerButton>
               ) : null}
               {pillActions}
-              <SharedTooltipTrigger
-                render={
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label={gt`Close floating preview`}
-                    onPointerDown={(event) => event.stopPropagation()}
-                    onClick={close}
-                  />
-                }
-                label={
-                  <>
-                    <T>Close floating preview</T>
-                  </>
-                }
+              <MiniPlayerButton
+                label={gt`Close floating preview`}
+                tooltip={<T>Close floating preview</T>}
+                onClick={close}
               >
                 <XIcon />
-              </SharedTooltipTrigger>
+              </MiniPlayerButton>
             </div>
           </div>
 

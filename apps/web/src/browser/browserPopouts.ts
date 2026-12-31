@@ -3,8 +3,17 @@ import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { create } from "zustand";
 
 import { closePreviewSession } from "~/components/preview/closePreviewSession";
+import {
+  browserMiniPlayerSource,
+  selectThreadPreviewMiniPlayer,
+  usePreviewMiniPlayerStore,
+} from "~/previewMiniPlayerStore";
 import { readThreadPreviewState, setActivePreviewTab } from "~/previewStateStore";
-import { selectActiveRightPanelSurface, useRightPanelStore } from "~/rightPanelStore";
+import {
+  rightPanelHostRef,
+  selectActiveRightPanelSurface,
+  useRightPanelStore,
+} from "~/rightPanelStore";
 import { readEnvironmentScope } from "~/state/session";
 import {
   createPopoutContainer,
@@ -108,7 +117,16 @@ export async function openBrowserPopout(
       const result = await closePreviewSession({ threadRef, tabId, snapshot, closePreview });
       dispose();
       if (result._tag === "Failure" && liveSession()) {
-        useRightPanelStore.getState().openBrowser(threadRef, tabId);
+        const hostRef = rightPanelHostRef(threadRef);
+        if (hostRef === threadRef) {
+          useRightPanelStore.getState().openBrowser(threadRef, tabId);
+        } else {
+          // A side chat's browser cannot dock in its parent's panel or replace a newer float.
+          const players = usePreviewMiniPlayerStore.getState();
+          if (!selectThreadPreviewMiniPlayer(players.byThreadKey, hostRef)) {
+            players.open(hostRef, browserMiniPlayerSource(tabId, threadRef.threadId));
+          }
+        }
       }
     };
     view.addEventListener("pagehide", onClosed, { once: true });
