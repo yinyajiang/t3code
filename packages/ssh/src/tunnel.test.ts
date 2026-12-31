@@ -143,7 +143,7 @@ describe("ssh tunnel scripts", () => {
     );
   });
 
-  it("names a mirror without its credentials when its download fails", () => {
+  it("retries only proxied downloads once and keeps mirror credentials out of failures", () => {
     const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-ssh-runner-"));
     try {
       const bin = NodePath.join(root, "bin");
@@ -154,22 +154,57 @@ describe("ssh tunnel scripts", () => {
         `#!/bin/sh\ncase "$1" in -s) echo Linux ;; -m) echo x86_64 ;; esac\n`,
         { mode: 0o755 },
       );
-      NodeFS.writeFileSync(NodePath.join(bin, "curl"), "#!/bin/sh\nexit 22\n", { mode: 0o755 });
+      const attempts = NodePath.join(root, "home", "attempts");
+      NodeFS.writeFileSync(
+        NodePath.join(bin, "curl"),
+        `#!/bin/sh
+case " $* " in
+  *' --noproxy * '*) route=direct ;;
+  *' -w %{proxy_used} '*) route=initial; printf '%s' "$PROXY_USED" ;;
+  *) exit 2 ;;
+esac
+echo "$route" >> "$HOME/attempts"
+case "$route $*" in direct*'/SHA256SUMS '*) exit 0 ;; esac
+echo "$route failed" >&2
+exit 22
+`,
+        { mode: 0o755 },
+      );
       const runner = NodePath.join(root, "run-t3.sh");
       NodeFS.writeFileSync(
         runner,
         SshTunnel.buildRemoteT3RunnerScript({
           ...ARCHIVE,
-          releaseBaseUrl: "https://mirror-user:mirror-secret@mirror.example/t3",
+          releaseBaseUrl: "HTTPS://mirror-user:mirror-secret@mirror.example/t3",
         }),
       );
-      const result = NodeChildProcess.spawnSync("sh", [runner, "--version"], {
-        encoding: "utf8",
-        env: { HOME: NodePath.join(root, "home"), PATH: `${bin}:${process.env.PATH ?? ""}` },
-      });
-      assert.notEqual(result.status, 0);
-      assert.include(result.stderr, "mirror.example/t3");
-      assert.notInclude(result.stderr, "mirror-secret");
+      for (const [proxyUsed, noProxy, retry] of [
+        ["1", "", true],
+        ["0", "", false],
+        ["", "localhost", true],
+        ["", ".mirror.example", false],
+        ["", "localhost,\t.example", false],
+      ] as const) {
+        NodeFS.writeFileSync(attempts, "");
+        const result = NodeChildProcess.spawnSync("sh", [runner, "--version"], {
+          encoding: "utf8",
+          env: {
+            HOME: NodePath.join(root, "home"),
+            PATH: `${bin}:${process.env.PATH ?? ""}`,
+            HTTPS_PROXY: "http://proxy.example",
+            NO_PROXY: noProxy,
+            PROXY_USED: proxyUsed,
+          },
+        });
+        assert.notEqual(result.status, 0);
+        assert.equal(
+          NodeFS.readFileSync(attempts, "utf8"),
+          retry ? "initial\ndirect\ninitial\ndirect\n" : "initial\n",
+        );
+        assert.include(result.stderr, retry ? "initial failed\ndirect failed" : "initial failed");
+        assert.include(result.stderr, "mirror.example/t3");
+        assert.notInclude(result.stderr, "mirror-secret");
+      }
     } finally {
       NodeFS.rmSync(root, { recursive: true, force: true });
     }

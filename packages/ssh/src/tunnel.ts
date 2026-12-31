@@ -81,13 +81,13 @@ const REMOTE_LAUNCH_BASE_TIMEOUT_MS = 90_000;
 // Matches the node-script launch command's ssh run without the launch lock wait.
 const SSH_TUNNEL_CONNECT_TIMEOUT_MS = REMOTE_LAUNCH_BASE_TIMEOUT_MS;
 const SSH_TUNNEL_FORWARD_PROBE_INTERVAL_MS = 100;
-// Cold archive launches download and extract ~70 MB and may wait on an install lock.
-// Lock waits must outlast both downloads and extraction; SSH must outlast install or wait plus readiness.
-// Leave slack for verification and extraction, which have no timeout.
+// Allow one direct retry per file plus time for verification and extraction.
+// A waiter may have to install the archive itself if the lock holder fails.
 const REMOTE_ARCHIVE_CHECKSUMS_SECONDS = 30;
 const REMOTE_ARCHIVE_DOWNLOAD_SECONDS = 240;
-const REMOTE_ARCHIVE_LOCK_WAIT_SECONDS = 360;
-const REMOTE_ARCHIVE_LAUNCH_TIMEOUT_MS = 900_000;
+const REMOTE_ARCHIVE_LOCK_WAIT_SECONDS =
+  2 * (REMOTE_ARCHIVE_CHECKSUMS_SECONDS + REMOTE_ARCHIVE_DOWNLOAD_SECONDS) + 90;
+const REMOTE_ARCHIVE_LAUNCH_TIMEOUT_MS = 2 * REMOTE_ARCHIVE_LOCK_WAIT_SECONDS * 1000 + 180_000;
 const REMOTE_REUSE_READY_TIMEOUT_MS = 2_000;
 const REMOTE_PID_EXIT_WAIT_MS = 2_000;
 // The server answers HTTP before it writes server-runtime.json, which is how
@@ -737,17 +737,53 @@ if ! t3_runtime_ready; then
     exit 1
   fi
   T3_STAGING="$(mktemp -d "$HOME/.t3/runtime/${RELEASE_REPOSITORY}/versions/.staging-XXXXXX")"
+  # wget and older curl cannot report whether a request used a proxy.
+  t3_proxy_configured() (
+    # GNU wget reads only lowercase proxy variables and treats * literally.
+    fallback=
+    if [ "$1" = curl ]; then
+      https_proxy="\${https_proxy:-\${HTTPS_PROXY:-}}"
+      fallback="\${all_proxy:-\${ALL_PROXY:-}}"
+      no_proxy="\${no_proxy:-\${NO_PROXY:-}}"
+      [ "$no_proxy" != '*' ] || return 1
+    fi
+    case @@T3_RELEASE_PROTOCOL@@ in
+      https:) [ -n "\${https_proxy:-}$fallback" ] || return 1 ;;
+      http:) [ -n "\${http_proxy:-}$fallback" ] || return 1 ;;
+      *) return 1 ;;
+    esac
+    set -f
+    IFS=', \t'
+    for host in $(printf '%s' "\${no_proxy:-}" | tr '[:upper:]' '[:lower:]'); do
+      case @@T3_RELEASE_HOST@@ in
+        "$host"|*."\${host#.}") return 1 ;;
+        # A leading dot also matches the domain itself in curl, only subdomains in wget.
+        "\${host#.}") [ "$1" = wget ] || return 1 ;;
+      esac
+    done
+    return 0
+  )
   t3_fetch() {
-    if command -v curl >/dev/null 2>&1; then curl -fsSL --connect-timeout 30 --max-time "$3" "$1" -o "$2"
-    elif command -v wget >/dev/null 2>&1; then wget -q --timeout=30 --tries=1 "$1" -O "$2"
+    if command -v curl >/dev/null 2>&1; then
+      set -- -fsSL --connect-timeout 30 --max-time "$3" "$1" -o "$2"
+      # curl 8.7+ knows the actual route, including redirects and NO_PROXY.
+      T3_PROXY_USED="$(curl -w '%{proxy_used}' "$@" 2>"$T3_STAGING/curl.err")" && return 0
+      if [ "$T3_PROXY_USED" = 1 ] || { [ -z "$T3_PROXY_USED" ] && t3_proxy_configured curl; }; then
+        curl --noproxy '*' "$@" 2>>"$T3_STAGING/curl.err" && return 0
+      fi
+      grep -v 'unknown --write-out variable' "$T3_STAGING/curl.err" >&2 || true
+    elif command -v wget >/dev/null 2>&1; then
+      set -- -q --timeout=30 --tries=1 "$1" -O "$2"
+      wget "$@" && return 0
+      if t3_proxy_configured wget; then wget --no-proxy "$@" && return 0; fi
     else printf 'Remote host needs curl or wget to download %s.\\n' "$T3_ARCHIVE" >&2; exit 1
-    fi || {
-      printf 'Could not download t3 %s from %s. If this host cannot reach it, install t3 %s on it with ${CLI_INSTALL_SCRIPT_URL}.sh (T3CODE_VERSION=%s; T3CODE_RELEASE_BASE_URL selects a mirror).\\n' "$T3_ARCHIVE_VERSION" "$T3_RELEASE_BASE_URL_SHOWN" "$T3_ARCHIVE_VERSION" "$T3_ARCHIVE_VERSION" >&2
-      exit 1
-    }
+    fi
+    printf 'Could not download t3 %s from %s. If this host cannot reach it, install t3 %s on it with ${CLI_INSTALL_SCRIPT_URL}.sh (T3CODE_VERSION=%s; T3CODE_RELEASE_BASE_URL selects a mirror).\\n' "$T3_ARCHIVE_VERSION" "$T3_RELEASE_BASE_URL_SHOWN" "$T3_ARCHIVE_VERSION" "$T3_ARCHIVE_VERSION" >&2
+    exit 1
   }
   t3_fetch "$T3_RELEASE_BASE_URL/v$T3_ARCHIVE_VERSION/SHA256SUMS" "$T3_STAGING/SHA256SUMS" @@T3_ARCHIVE_CHECKSUMS_SECONDS@@
   t3_fetch "$T3_RELEASE_BASE_URL/v$T3_ARCHIVE_VERSION/$T3_ARCHIVE" "$T3_STAGING/$T3_ARCHIVE" @@T3_ARCHIVE_DOWNLOAD_SECONDS@@
+  rm -f "$T3_STAGING/curl.err"
   T3_EXPECTED="$(grep " \\*\\{0,1\\}$T3_ARCHIVE$" "$T3_STAGING/SHA256SUMS" | cut -d' ' -f1)"
   if command -v sha256sum >/dev/null 2>&1; then
     T3_ACTUAL="$(sha256sum < "$T3_STAGING/$T3_ARCHIVE" | cut -d' ' -f1)"
@@ -1443,11 +1479,14 @@ export function buildRemoteT3RunnerScript(input?: RemoteT3RunnerOptions): string
     /\/v$/u,
     "",
   );
+  const releaseUrl = URL.parse(releaseBaseUrl);
   return stripTrailingNewlines(
     applyScriptPlaceholders(REMOTE_RUNNER_SCRIPT, {
       T3_NODE_SCRIPT_PATH: shellSingleQuote(nodeScriptPath),
       T3_ARCHIVE_VERSION: shellSingleQuote(archiveVersion),
       T3_RELEASE_BASE_URL: shellSingleQuote(releaseBaseUrl),
+      T3_RELEASE_PROTOCOL: shellSingleQuote(releaseUrl?.protocol ?? ""),
+      T3_RELEASE_HOST: shellSingleQuote(releaseUrl?.hostname ?? ""),
       // The download error reaches the desktop's error and trace, so it names the mirror
       // without its credentials.
       T3_RELEASE_BASE_URL_SHOWN: shellSingleQuote(redactConfiguredUrl(releaseBaseUrl)),
